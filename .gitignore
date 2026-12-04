@@ -86,3 +86,10 @@ logs/
 test-results/
 playwright-report/
 blob-report/
+
+# Local runtime data and review/build scratch (never commit)
+local-usage.json
+.gradle-home/
+UI_REVIEW_TEMP/
+**/static/pilot-next-staging/
+*_fix.txt

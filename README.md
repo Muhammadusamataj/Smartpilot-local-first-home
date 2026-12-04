@@ -1,14 +1,12 @@
 # Smartpilot-local-first-home
 
-**Smart Pilot Unified v0.7:** See [SMART_PILOT_V07.md](SMART_PILOT_V07.md) for latest UX and LAN behavior.
+**Smart Pilot v1.34** — local-first Haier AC + Tuya control (web, Home Assistant add-on, Windows EXE, offline Android APK).
 
-> **v0.6 Tuya reliability hotfix:** See [SMART_PILOT_V06.md](SMART_PILOT_V06.md) for double-tap UI, command serialization, readback and mobile scrolling optimizations. This is **source**, not a hardware-tested APK.
+- Release notes and verification evidence: [`CHANGELOG.md`](CHANGELOG.md) and `dist/`.
+- UI/UX work and test evidence: [`docs/UI_UX_PROGRESS.md`](docs/UI_UX_PROGRESS.md).
+- Notes for the early v0.3–v0.7 snapshots: [`docs/history/`](docs/history/).
 
-> **Smart Pilot v0.5 (beta):** [What changed and how to build](SMART_PILOT_V05.md). Home remains compact and duplicate-free; stale AC values and unknown controls now fail safe. Haier direct LAN is still hardware-unverified; source ZIP is not an APK.
-
-> **v0.4 Compact Home UI update:** [SMART_PILOT_COMPACT_V04.md](SMART_PILOT_COMPACT_V04.md). Fixes duplicated controls/scrolling while preserving Haier and Tuya backend.
-
-> **NEW experimental unified Haier+Tuya UI:** See [SMART_PILOT_UNIFIED_V03.md](SMART_PILOT_UNIFIED_V03.md) for exact scope, limitations and setup.
+> **One source of truth:** edit the root files (`*.py`, `templates/`, `static/`). `python tools/sync_addon.py` copies them into the Home Assistant add-on (`tuya_local_key/app/`) and `python build_offline_apk.py` into `android_offline/`. Never edit those mirrors by hand; tests check they stay identical.
 
 [![Docker image downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FMuhammadusamataj%2FMYlocal-devices-tuya%2Fbadges%2Fdownloads.json&style=for-the-badge&logo=docker&logoColor=white)](https://github.com/Muhammadusamataj/MYlocal-devices-tuya/pkgs/container/mylocal-devices-tuya)
 
@@ -114,6 +112,15 @@ The APKs currently in `dist/` are debug-signed builds for local testing and
 version updates. Release builds deliberately require your own signing credentials
 (`RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`,
 `RELEASE_KEY_PASSWORD`); they never fall back to the public Android debug key.
+
+## Running the tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -m "not ui"   # fast: everything except the browser tests
+python -m pytest -m ui         # Playwright browser tests (slow; need Chromium)
+python -m pytest               # full suite before a commit or release
+```
 
 ## Documentation
 

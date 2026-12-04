@@ -1990,3 +1990,34 @@ before any write (the original audit script would have aborted mid-way at the HA
   not in this released offline APK.
 - Note: one pre-existing, unrelated test failure remains (see full-suite record above);
   `pure.py` and that test are unchanged since `369cdff`.
+
+## 2026-12-05 — v1.34 checkpoint: fallback guard, stale test, test-speed fix (user-authorized)
+
+User asked for a review and then "sab krdo" (do all improvements).
+
+- `/local` classic fallback restored (`or not titanium_preview_ready`) in all three shells **and** in
+  `tools/lovable_full_live/local_control.template.html`. Root cause: `build_lovable_webview.py`
+  regenerates the shells from that template, which lacked the guard, so every WebView rebuild silently
+  dropped it (missing bundle → blank page). New guard test:
+  `tests/test_packaging.py::test_local_page_falls_back_to_classic_when_new_ui_is_missing`.
+- `tests/test_custom_integration.py`: stale assertion updated to the v1.26 documented meter labelling
+  (DP 18 → `cur_current`, unit `A`). No integration code changed.
+- `local_control.py::_extras_loop`: Auto-Pilot rules / usage errors are now logged once per distinct
+  error instead of being swallowed. Mirrors synced with `tools/sync_addon.py` and copied to
+  `android_offline`; byte-identical (`cmp`).
+- `tests/test_ui.py::record_shot`: `#panel` is read via `page.evaluate` instead of an auto-waiting
+  locator; on `/local` (no `#panel`) teardown took 30 s and the screenshot was skipped. Now < 1 s and
+  captured.
+- Old v0.3–v0.7 notes/previews moved to `docs/history/`; README header rewritten; local scratch
+  ignored in `.gitignore`.
+
+Evidence (this machine):
+
+- `python -m pytest -q` (before test_ui/logging edits): 1174 passed, 14 skipped.
+- `python -m pytest -q -m "not ui"` (after all code edits): 759 passed, 14 skipped, 0 failed.
+- `node tests/test_pilot_home_layout.mjs`: PASS.
+- `python -m pytest -q -m ui` (before record_shot fix): 415 passed, 1 failed —
+  `test_homes_browse_controls_fit_without_selection_column[1440-light]`, which passed 4/4 when re-run
+  alone (flaky, unrelated).
+- record_shot fix spot check: 6 passed; teardown 30 s → < 1 s.
+- A full UI re-run after the record_shot fix was stopped by the OS for low memory and **not** completed.

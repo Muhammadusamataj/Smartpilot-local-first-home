@@ -11,6 +11,7 @@ import contextlib
 import datetime
 import ipaddress
 import json
+import logging
 import math
 import os
 import random
@@ -2265,19 +2266,28 @@ def local_restore():
     return jsonify({"ok": True, "restored": restored})
 
 
+_LOG = logging.getLogger(__name__)
+
+
 def _extras_loop():
+    # The loop must survive any error, but a failing Auto-Pilot rule should not
+    # be invisible: log each distinct error once instead of every minute.
+    last_errors: dict[str, str] = {}
     while True:
         time.sleep(60)
         if _testing_mode():
             continue
-        try:
-            pilot_extras.evaluate_rules()
-        except Exception:
-            pass
-        try:
-            pilot_extras.record_usage()
-        except Exception:
-            pass
+        for name, task in (("rules", pilot_extras.evaluate_rules),
+                           ("usage", pilot_extras.record_usage)):
+            try:
+                task()
+            except Exception as error:
+                message = f"{type(error).__name__}: {error}"
+                if last_errors.get(name) != message:
+                    last_errors[name] = message
+                    _LOG.warning("Smart Pilot background %s task failed: %s", name, message)
+            else:
+                last_errors.pop(name, None)
 
 
 if not _testing_mode():

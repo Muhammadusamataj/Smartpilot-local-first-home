@@ -61,7 +61,11 @@ def test_live_power_dp_becomes_a_sensor_point_even_without_cached_spec():
 
     assert [point["dp"] for point in merged] == ["16", "18", "19"]
     power = merged[1]
-    assert power["code"] == "18"
+    # DP 18 + 19 form the documented Tuya meter profile (v1.26), so the bare
+    # numeric code is labelled with its real meaning and unit.
+    assert power["code"] == "cur_current"
+    assert power["unit"] == "A"
+    assert merged[2]["code"] != "19"
     assert pure.is_bool_point(power) is False
     assert pure.point_type(power) == "integer"
     assert pure.point_value({"live_values": {"18": 1234}}, power) == 1234

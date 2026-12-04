@@ -221,7 +221,12 @@ def record_shot(page, gallery, node):
     try:
         # A fixed drawer belongs to the viewport. A full-page capture places it
         # partway down a scrolled mobile page instead of showing the visible UI.
-        panel_open = page.locator("#panel").get_attribute("aria-hidden") == "false"
+        # Read it without auto-waiting: pages such as /local have no #panel,
+        # and a locator would stall teardown for the 30 s default timeout.
+        panel_open = page.evaluate(
+            "() => { const p = document.getElementById('panel');"
+            " return !!p && p.getAttribute('aria-hidden') === 'false'; }"
+        )
         page.screenshot(path=SHOTS_DIR / name, full_page=not panel_open)
     except PlaywrightError:
         return          # a dead page must not mask the test's own failure

@@ -248,3 +248,22 @@ def test_adb_update_preserves_data_and_stops_on_signature_mismatch():
     # Refusing to guess prevents updating the wrong variant on a shared device.
     assert "Both variants are installed; pass --variant explicitly." in script
     assert "Local versionCode" in script and "is not newer than installed" in script
+
+
+def test_local_page_falls_back_to_classic_when_new_ui_is_missing():
+    """The /local shell must show the classic UI if the pilot-next bundle is absent.
+
+    The shell is regenerated from the Lovable overlay template on every WebView
+    build, so the guard must live in that source as well as in every mirror;
+    otherwise a rebuild silently drops it and a missing bundle gives a blank page.
+    """
+    guard = "{% if request.args.get('classic') == '1' or not titanium_preview_ready %}"
+    shells = [
+        ROOT / "tools" / "lovable_full_live" / "local_control.template.html",
+        ROOT / "templates" / "local_control.html",
+        ROOT / "android_offline" / "app" / "src" / "main" / "python" / "templates" / "local_control.html",
+        ROOT / "tuya_local_key" / "app" / "templates" / "local_control.html",
+    ]
+    for shell in shells:
+        first_line = shell.read_text(encoding="utf-8").splitlines()[0]
+        assert first_line == guard, shell

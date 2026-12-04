@@ -503,7 +503,7 @@ function SettingsPage() {
     [],
   );
 
-  const { t, state, connection, refreshDevices, setPrefs, resetDemo } = useSmartPilot();
+  const { t, state, devices, connection, refreshDevices, setPrefs, resetDemo } = useSmartPilot();
   // Consolidated: single familyStatus() fetch populates both remote and Family Hub state.
   useEffect(() => {
     let alive = true;
