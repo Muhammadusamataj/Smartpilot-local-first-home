@@ -432,10 +432,10 @@ public class OfflineActivity extends Activity {
         if (tsIp.isEmpty()) {
             remoteUrl.setText("Direct mode is on. Local Wi-Fi devices can open "
                     + "http://" + NetworkUtils.wifiSubnet(this).replace("/24", "")
-                    + ":8000/local — login: " + user + " / " + password);
+                    + ":8000/local — login: " + user + " / (your password)");
         } else {
             remoteUrl.setText("Open http://" + tsIp + ":8000/local on the tailnet. "
-                    + "Login: " + user + " / " + password);
+                    + "Login: " + user + " / (your password)");
         }
         remoteUrl.setVisibility(View.VISIBLE);
     }

@@ -201,3 +201,12 @@ def test_phase_readings_carry_only_a_recent_measurement():
     block = adapter.split("const measured = values.find(", 1)[1][:700]
     assert "Date.now() - last.at <= PHASE_CARRY_MS" in block
     assert "this._lastPhase.set(id, { value: measured" in block
+
+
+def test_remote_panel_never_shows_or_copies_the_password():
+    java = (Path(__file__).resolve().parents[1] / "android_offline/app/src/main/java/com/example/"
+            "tuyalocalkey/offline/OfflineActivity.java").read_text(encoding="utf-8")
+    assert '" / " + password' not in java
+    assert java.count('" / (your password)"') == 2
+    # Copy details copies the visible hint text, which no longer holds the password.
+    assert "String details = remoteUrl.getText().toString();" in java
