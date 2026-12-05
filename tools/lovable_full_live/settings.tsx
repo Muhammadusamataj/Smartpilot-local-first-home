@@ -704,6 +704,9 @@ function SettingsPage() {
   const [hubUrl, setHubUrl] = useState("");
   const [hubUser, setHubUser] = useState("");
   const [hubPass, setHubPass] = useState("");
+  // Choosing "Connect to hub" first opens the address/login form; the mode
+  // is saved only by the form's Connect (the backend needs the address).
+  const [clientDraft, setClientDraft] = useState(false);
 
   const familyMode = familyModeOf(family?.["mode"]);
   const familyDirect = family?.["direct_mode"] === true;
@@ -752,7 +755,10 @@ function SettingsPage() {
       },
     );
     if (mountedRef.current) setHubPass("");
-    if (result) await refreshFamily();
+    if (result) {
+      await refreshFamily();
+      if (mountedRef.current) setClientDraft(false);
+    }
   };
 
   const checkFamily = async () => {
@@ -1520,8 +1526,13 @@ function SettingsPage() {
                   <p className="mb-2 text-sm font-medium">Mode</p>
                   <Segmented<FamilyMode>
                     label="Family Hub mode"
-                    value={familyMode}
+                    value={clientDraft ? "client" : familyMode}
                     onChange={(value) => {
+                      if (value === "client") {
+                        setClientDraft(familyMode !== "client");
+                        return;
+                      }
+                      setClientDraft(false);
                       if (value !== familyMode) setPendingMode(value);
                     }}
                     options={[
@@ -1531,7 +1542,7 @@ function SettingsPage() {
                     ]}
                   />
                 </div>
-                {familyMode === "hub" && (
+                {familyMode === "hub" && !clientDraft && (
                   <div className="space-y-2 rounded-2xl border border-glass-border bg-muted/30 p-3 text-xs text-muted-foreground">
                     <p className="font-medium text-foreground tabular">
                       Hub address:{" "}
@@ -1548,7 +1559,7 @@ function SettingsPage() {
                     )}
                   </div>
                 )}
-                {familyMode === "client" && (
+                {(familyMode === "client" || clientDraft) && (
                   <div className="space-y-3 rounded-2xl border border-glass-border bg-muted/30 p-3">
                     <p className="text-xs text-muted-foreground">
                       Saved encrypted on this phone; the password is never shown again.
@@ -1560,7 +1571,7 @@ function SettingsPage() {
                           id="family-url"
                           value={hubUrl}
                           onChange={(e) => setHubUrl(e.target.value)}
-                          placeholder="http://192.168.1.10:8000"
+                          placeholder="http://100.x.x.x:8000 (Home Assistant)"
                           autoComplete="off"
                           className="h-11 rounded-xl tabular"
                         />

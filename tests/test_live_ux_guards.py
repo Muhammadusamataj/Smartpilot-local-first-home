@@ -210,3 +210,11 @@ def test_remote_panel_never_shows_or_copies_the_password():
     assert java.count('" / (your password)"') == 2
     # Copy details copies the visible hint text, which no longer holds the password.
     assert "String details = remoteUrl.getText().toString();" in java
+
+
+def test_connect_to_hub_opens_the_form_before_saving_the_mode():
+    settings = read("settings.tsx")
+    assert "const [clientDraft, setClientDraft] = useState(false);" in settings
+    block = settings.split('label="Family Hub mode"', 1)[1][:500]
+    assert 'if (value === "client") {' in block and "return;" in block
+    assert '(familyMode === "client" || clientDraft) && (' in settings
