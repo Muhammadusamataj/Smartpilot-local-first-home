@@ -204,8 +204,10 @@ def test_live_overlay_uses_existing_backend_endpoints_only():
     """Live adapter may only call the existing Flask read/command routes."""
     overlay = BACKEND.parents[4] / "tools/lovable_full_live"
     adapter = (overlay / "local-backend-adapter.ts").read_text(encoding="utf-8")
-    assert 'const LOCAL = "/api/local"' in adapter
-    assert 'const HAIER = "/api/haier"' in adapter
+    # Relative so the page also works under Home Assistant ingress.
+    assert 'const LOCAL = "api/local"' in adapter
+    assert 'const LOCAL = "/api/local"' not in adapter and 'const HAIER = "/api/haier"' not in adapter
+    assert 'const HAIER = "api/haier"' in adapter
     assert "${LOCAL}/devices" in adapter
     assert "${LOCAL}/status?id=" in adapter
     assert "${LOCAL}/command" in adapter

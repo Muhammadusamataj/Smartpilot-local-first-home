@@ -77,9 +77,9 @@ const behaviour = {
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url);
   calls.push({ url: u, method: (init.method || "GET").toUpperCase(), signal: !!init.signal });
-  if (u.endsWith("/api/local/devices")) return ok({ devices: rows });
-  if (u.endsWith("/api/haier/devices")) return ok({ devices: [] });
-  if (u.includes("/api/local/command")) return ok({ ok: true, delivered: true, verified: true });
+  if (u.endsWith("api/local/devices")) return ok({ devices: rows });
+  if (u.endsWith("api/haier/devices")) return ok({ devices: [] });
+  if (u.includes("api/local/command")) return ok({ ok: true, delivered: true, verified: true });
   const m = u.match(/status\?id=(\w)/);
   if (m) {
     const id = m[1];

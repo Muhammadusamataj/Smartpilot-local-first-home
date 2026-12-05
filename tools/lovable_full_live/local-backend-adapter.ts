@@ -19,8 +19,11 @@ import type {
   SwitchDevice,
 } from "./types";
 
-const LOCAL = "/api/local";
-const HAIER = "/api/haier";
+// Relative on purpose: inside Home Assistant the page is served under an
+// ingress prefix (…/hassio_ingress/<token>/local). An absolute "/api/…"
+// would hit Home Assistant's own API and show zero devices.
+const LOCAL = "api/local";
+const HAIER = "api/haier";
 
 /** Fixed Haier slots from the existing backend. Names are part of the contract. */
 const HAIER_SLOT: Record<string, string> = {

@@ -124,7 +124,7 @@ export const getUsage = () => request<Json>("/api/local/usage");
 export const getEnergy = () => request<Json>("/api/local/energy");
 
 // --- Backup / restore / updates / support / auth ----------------------------
-export const BACKUP_URL = "/api/local/backup";
+export const BACKUP_URL = "api/local/backup";
 export const restoreBackup = (file: File) => {
   const data = new FormData();
   data.append("file", file);
