@@ -7,6 +7,37 @@ import lan_scan
 import tuya_versions
 
 MAX_READING_BYTES = 128 * 1024
+# Tuya energy breakers (forward_energy_total on DP 1 with DP 13/14/15) only
+# include their packed voltage/current/power report (phase_a, DP 6) when it
+# changes, so a plain status read usually lacks it. A read-only UPDATEDPS
+# request asks the device to report it now. Nothing is written.
+PHASE_REFRESH_DPS = [6]
+
+
+def _needs_phase_refresh(dps):
+    if "6" in dps or "1" not in dps or isinstance(dps.get("1"), bool):
+        return False
+    return any(dp in dps for dp in ("13", "14", "15"))
+
+
+def _refresh_dps(device, index):
+    """Best effort, read-only: ask for `index` DPs once; {} on any failure."""
+    found = {}
+    try:
+        for call in (lambda: device.updatedps(index), device.receive):
+            reply = call()
+            if not isinstance(reply, dict) or "Err" in reply:
+                continue
+            data = reply.get("data") if isinstance(reply.get("data"), dict) else {}
+            dps = reply.get("dps", data.get("dps"))
+            if isinstance(dps, dict):
+                found.update({str(dp): value for dp, value in dps.items()
+                              if str(dp) in {str(i) for i in index}})
+            if found:
+                break
+    except Exception:
+        return {}
+    return found
 
 
 class ReadUnavailable(ValueError):
@@ -80,6 +111,9 @@ def read(context):
         if context["device22"] or context["version"] == "3.2":
             parent.dev_type = "device22"
             parent.set_dpsUsed({dp: None for dp in context["dp_ids"]})
+        if not context["node_id"] and hasattr(parent, "set_socketPersistent"):
+            # One connection for the status read and an optional DP refresh.
+            parent.set_socketPersistent(True)
         device = parent
         if context["node_id"]:
             # Explicit CID and parent prevent TinyTuya's file/broadcast lookups.
@@ -114,6 +148,8 @@ def read(context):
         dps = {str(dp): value for dp, value in dps.items() if str(dp).isdigit()}
         if not dps:
             return {"status": "no_values"}
+        if not context["node_id"] and _needs_phase_refresh(dps):
+            dps.update(_refresh_dps(device, PHASE_REFRESH_DPS))
         try:
             encoded = json.dumps(dps, allow_nan=False)
         except (ValueError, TypeError, RecursionError):

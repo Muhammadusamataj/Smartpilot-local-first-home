@@ -141,3 +141,74 @@ def test_plaintext_31_must_name_the_expected_device(monkeypatch, device_id, expe
     install(monkeypatch, {"devId": device_id, "dps": {"1": True}})
     saved = {"plug": {"ip": "10.0.0.3", "version": "3.1"}}
     assert device_values.read(device_values.connection([PLUG], saved, "plug"))["status"] == expected
+
+
+class BreakerDevice(FakeDevice):
+    """Energy breaker: plain status omits phase_a (DP 6) until refreshed."""
+
+    def __init__(self, reply, refresh_reply=None, push=None, fail=False):
+        super().__init__(reply)
+        self.refresh_reply, self.push, self.fail = refresh_reply, push, fail
+        self.refreshed, self.received, self.persistent, self.writes = [], 0, False, 0
+
+    def set_socketPersistent(self, value):
+        self.persistent = value
+
+    def updatedps(self, index=None, nowait=False):
+        self.refreshed.append(list(index))
+        if self.fail:
+            raise OSError("secret")
+        return self.refresh_reply
+
+    def receive(self):
+        self.received += 1
+        return self.push
+
+    def set_value(self, *args, **kwargs):  # must never be called by a read
+        self.writes += 1
+
+
+BREAKER_STATUS = {"dps": {"1": 276860, "13": 22334, "15": 0, "16": True, "47": 249}}
+
+
+def install_breaker(monkeypatch, device):
+    monkeypatch.setattr(device_values.lan_scan, "_new_device", lambda *values: device)
+    return device_values.read(device_values.connection([PLUG], SAVED, "plug"))
+
+
+def test_breaker_read_asks_once_for_phase_a_and_merges_it(monkeypatch):
+    device = BreakerDevice(copy.deepcopy(BREAKER_STATUS),
+                           refresh_reply={"dps": {"6": "CToAPQYADpQ=", "16": False}})
+    result = install_breaker(monkeypatch, device)
+    assert result["status"] == "ok"
+    assert result["dps"]["6"] == "CToAPQYADpQ="
+    assert result["dps"]["16"] is True  # only the requested DP is merged
+    assert device.refreshed == [[6]] and device.received == 0
+    assert device.persistent and device.closed and device.writes == 0
+
+
+def test_breaker_phase_a_may_arrive_as_a_pushed_report(monkeypatch):
+    device = BreakerDevice(copy.deepcopy(BREAKER_STATUS), refresh_reply=None,
+                           push={"dps": {"6": "CR0AAAAAAAA="}})
+    result = install_breaker(monkeypatch, device)
+    assert result["dps"]["6"] == "CR0AAAAAAAA=" and device.received == 1
+
+
+@pytest.mark.parametrize("kwargs", [{"fail": True}, {"refresh_reply": {"Err": "901"}},
+                                    {"refresh_reply": {"dps": {}}, "push": None}])
+def test_failed_phase_refresh_still_returns_the_plain_read(monkeypatch, kwargs):
+    device = BreakerDevice(copy.deepcopy(BREAKER_STATUS), **kwargs)
+    result = install_breaker(monkeypatch, device)
+    assert result["status"] == "ok" and "6" not in result["dps"]
+    assert result["dps"]["1"] == 276860 and device.closed and device.writes == 0
+
+
+@pytest.mark.parametrize("dps", [
+    {"1": True, "19": 427},                       # plug: DP 1 is the switch
+    {"1": 1, "18": 0, "19": 0, "20": 2404},       # meter profile: no 13/14/15
+    {"1": 276860, "6": "CToAPQYADpQ=", "13": 1},  # phase_a already reported
+])
+def test_no_refresh_when_not_an_energy_breaker_or_already_reported(monkeypatch, dps):
+    device = BreakerDevice({"dps": dict(dps)}, refresh_reply={"dps": {"6": "x"}})
+    result = install_breaker(monkeypatch, device)
+    assert device.refreshed == [] and result["dps"] == dps
