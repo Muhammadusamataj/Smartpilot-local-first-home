@@ -378,6 +378,22 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
             current.map((item) => (item.id === device.id ? ({ ...device } as Device) : item)),
           );
           setPoints((current) => ({ ...current, [device.id]: devicePoints }));
+        }, (catalogue, cataloguePoints) => {
+          if (!mountedRef.current) return;
+          // Swap the first-paint placeholders for the real local devices as
+          // soon as the catalogue arrives. A card that already shows a fresh
+          // read keeps it; ACs are filled in when their poll finishes.
+          setDevices((current) => {
+            const known = new Map(current.map((item) => [item.id, item]));
+            const local = catalogue.map((device) => {
+              const prev = known.get(device.id);
+              return (prev && prev.connection === "online" && prev.power.known
+                ? prev
+                : device) as Device;
+            });
+            return [...local, ...current.filter((item) => item.kind === "air_conditioner")];
+          });
+          setPoints((current) => ({ ...cataloguePoints, ...current }));
         });
         if (!mountedRef.current) return;
 
@@ -454,9 +470,9 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
     return refreshInFlight.current;
   }, []);
 
-  // Commands wait for an in-flight background sweep instead of being blocked
-  // by it. A tap is never silently dropped, and a sweep that read the device
-  // *before* the command can no longer overwrite the confirmed new state.
+  // Commands go out at once, even during a background sweep (the backend
+  // serialises per device, and the adapter drops sweep reads that started
+  // before the command). A tap is never silently dropped or held for a sweep.
   const afterSweep = useCallback(async () => {
     try {
       await refreshInFlight.current;
@@ -464,16 +480,29 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
       // A failed sweep is reported by refreshDevices itself.
     }
   }, []);
-  const readBack = useCallback(async () => {
-    await afterSweep();
-    await refreshDevices();
-  }, [afterSweep, refreshDevices]);
+  // After a confirmed command, re-read just that device; the button is not
+  // held for it. An AC (or a failed single read) falls back to a sweep.
+  const readBack = useCallback(
+    async (deviceId: string) => {
+      const one = await liveAdapter.readOne(deviceId).catch(() => null);
+      if (one) {
+        if (!mountedRef.current) return;
+        setDevices((current) =>
+          current.map((item) => (item.id === deviceId ? ({ ...one.device } as Device) : item)),
+        );
+        setPoints((current) => ({ ...current, [deviceId]: one.points }));
+        return;
+      }
+      await afterSweep();
+      await refreshDevices();
+    },
+    [afterSweep, refreshDevices],
+  );
 
   const sendDeviceCommand = useCallback<Ctx["sendDeviceCommand"]>(
     async (deviceId, command, approval) => {
       const device = devices.find((item) => item.id === deviceId);
       const label = device?.name ?? deviceId;
-      await afterSweep();
       const result = await liveAdapter.sendCommand(deviceId, command, approval);
       log({
         kind: "device",
@@ -485,17 +514,16 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
       toast(result.delivered ? `${label} — command confirmed` : `${label} — command not sent`, {
         description: result.message,
       });
-      if (result.delivered) await readBack();
+      if (result.delivered) void readBack(deviceId);
       return result;
     },
-    [devices, log, afterSweep, readBack],
+    [devices, log, readBack],
   );
 
   const sendDpCommand = useCallback<Ctx["sendDpCommand"]>(
     async (deviceId, dp, value, approval) => {
       const label = devices.find((item) => item.id === deviceId)?.name ?? deviceId;
       const point = points[deviceId]?.find((item) => item.dp === String(dp));
-      await afterSweep();
       const result = await liveAdapter.sendDp(deviceId, String(dp), value, approval);
       log({
         kind: "device",
@@ -505,16 +533,15 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
         deviceId,
       });
       toast(`${label} — ${point?.code ?? `DP ${dp}`}`, { description: result.message });
-      if (result.delivered) await readBack();
+      if (result.delivered) void readBack(deviceId);
       return result;
     },
-    [devices, points, log, afterSweep, readBack],
+    [devices, points, log, readBack],
   );
 
   const setAcControlMode = useCallback<Ctx["setAcControlMode"]>(
     async (deviceId, mode) => {
       const label = devices.find((item) => item.id === deviceId)?.name ?? deviceId;
-      await afterSweep();
       const result = await liveAdapter.setAcControlMode(deviceId, mode);
       log({
         kind: "safety",
@@ -524,16 +551,15 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
         deviceId,
       });
       toast(`${label}: ${mode} mode`, { description: result.message });
-      if (result.delivered) await readBack();
+      if (result.delivered) void readBack(deviceId);
       return result;
     },
-    [devices, log, afterSweep, readBack],
+    [devices, log, readBack],
   );
 
   const resumeAuto = useCallback<Ctx["resumeAuto"]>(
     async (deviceId) => {
       const label = devices.find((item) => item.id === deviceId)?.name ?? deviceId;
-      await afterSweep();
       const result = await liveAdapter.resumeAuto(deviceId);
       log({
         kind: "safety",
@@ -543,10 +569,10 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
         deviceId,
       });
       toast(`${label}: Auto-Pilot`, { description: result.message });
-      if (result.delivered) await readBack();
+      if (result.delivered) void readBack(deviceId);
       return result;
     },
-    [devices, log, afterSweep, readBack],
+    [devices, log, readBack],
   );
 
   useEffect(() => {

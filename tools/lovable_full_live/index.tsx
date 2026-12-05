@@ -28,6 +28,8 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { CompactDeviceRow } from "@/components/sp/DeviceControls";
+import { DeviceSheet } from "@/components/sp/DeviceSheet";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -113,13 +115,15 @@ interface BackendEvent {
   body?: string;
 }
 
-const HOME_LAYOUT_KEY = "smartpilot:home-layout";
+// v2: everyday controls first. A new key so the simpler default reaches
+// existing installs; Customize can still restore any section.
+const HOME_LAYOUT_KEY = "smartpilot:home-layout.v2";
 const DEFAULT_TILES: HomeTile[] = [
-  { id: "ac-cards", label: "AC cards", visible: true, favorite: true },
-  { id: "device-groups", label: "Device groups", visible: true, favorite: false },
+  { id: "device-groups", label: "Device switches", visible: true, favorite: false },
+  { id: "ac-cards", label: "AC cards", visible: true, favorite: false },
   { id: "scenes", label: "Quick scenes", visible: true, favorite: false },
-  { id: "usage", label: "Live readings", visible: true, favorite: false },
-  { id: "safe-actions", label: "Suggested actions", visible: true, favorite: false },
+  { id: "usage", label: "Live readings", visible: false, favorite: false },
+  { id: "safe-actions", label: "Suggested actions", visible: false, favorite: false },
   { id: "freshness", label: "Data freshness", visible: false, favorite: false },
   { id: "activity", label: "Recent events", visible: false, favorite: false },
   { id: "quick-nav", label: "Quick access", visible: false, favorite: false },
@@ -238,6 +242,8 @@ function Overview() {
   const [tiles, setTiles] = useState<HomeTile[]>(DEFAULT_TILES);
   const [draft, setDraft] = useState<HomeTile[]>(DEFAULT_TILES);
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = devices.find((d) => d.id === selectedId) ?? null;
   const [prefsError, setPrefsError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -505,50 +511,39 @@ function Overview() {
             ))}
           </div>
         );
-      case "device-groups":
+      case "device-groups": {
+        // Everyday control without leaving Overview: each switch shows the
+        // verified state and uses the same guarded toggle as Devices.
+        const switches = devices.filter((d) => d.kind !== "air_conditioner");
         return (
-          <Panel>
-            <PanelTitle
-              icon={Cpu}
-              action={
-                <Button asChild variant="ghost" size="touch">
-                  <Link to="/devices">
-                    {t("viewAll")} <ArrowRight className="size-4" aria-hidden />
-                  </Link>
-                </Button>
-              }
-            >
-              {t("device_groups")}
-            </PanelTitle>
-            {groups.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No rooms assigned yet. Devices appear here once a local read reports them.
+          <Panel pad="none" className="overflow-hidden">
+            <div className="flex items-center justify-between gap-2 px-4 pt-4">
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold tracking-tight">{t("nav_devices")}</h2>
+                <p className="text-xs text-muted-foreground">
+                  Approval-gated writes · critical devices need two taps
+                </p>
+              </div>
+              <Button asChild variant="ghost" size="touch">
+                <Link to="/devices">
+                  {t("viewAll")} <ArrowRight className="size-4" aria-hidden />
+                </Link>
+              </Button>
+            </div>
+            {switches.length === 0 ? (
+              <p className="px-4 pb-4 pt-2 text-sm text-muted-foreground">
+                No devices yet. Add one from Devices; it appears here after a local read.
               </p>
             ) : (
-              <div className="space-y-4">
-                {groups.map((g) => (
-                  <div key={g.name}>
-                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground tabular">
-                      {g.name} · {g.devices.length}
-                    </p>
-                    <ul className="grid gap-2 sm:grid-cols-2">
-                      {g.devices.map((d) => (
-                        <li
-                          key={d.id}
-                          className="flex items-center gap-3 rounded-2xl border border-glass-border bg-muted/30 p-2.5"
-                        >
-                          <DeviceGlyph device={d} size="sm" />
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium">{d.name}</span>
-                          <ConnectionPill status={d.connection} />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+              <ul className="mt-2 divide-y divide-glass-border border-t border-glass-border">
+                {switches.map((d) => (
+                  <CompactDeviceRow key={d.id} device={d} onOpen={() => setSelectedId(d.id)} />
                 ))}
-              </div>
+              </ul>
             )}
           </Panel>
         );
+      }
       case "safe-actions":
         return (
           <Panel>
@@ -675,13 +670,12 @@ function Overview() {
       <Panel variant="hero" className="relative overflow-hidden animate-rise">
         <div className="relative z-10 grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-center lg:gap-6">
           <div className="lg:col-start-1">
-            <p className="text-sm text-muted-foreground">{greet}</p>
-            <h1 className="mt-0.5 text-xl font-semibold tracking-tight sm:text-3xl">
-              Titanium Control
+            <h1 className="text-lg font-semibold tracking-tight sm:text-2xl">
+              {greet}
             </h1>
           </div>
           {/* Status first on phones: the answer to "is everything OK?" sits above the fold. */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid-cols-2 lg:gap-3">
+          <div className="grid grid-cols-2 gap-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid-cols-2 lg:gap-3">
             <HealthTile
               icon={Plug}
               label={t("connection_health")}
@@ -694,24 +688,8 @@ function Overview() {
               value={backendLabel}
               tone={shown?.state === "live" ? "ok" : shown === null ? "unknown" : "preview"}
             />
-            <HealthTile
-              icon={ShieldCheck}
-              label="Safety"
-              value="Approval-gated writes"
-              tone="ok"
-            />
             </div>
           <div className="flex flex-wrap gap-2 lg:col-start-1">
-              <Button asChild variant="hero" size="touch" className="rounded-full">
-                <Link to="/assistant">
-                  <Bot className="size-4" aria-hidden /> Ask Smart Pilot
-                </Link>
-              </Button>
-              <Button asChild variant="glass" size="touch" className="rounded-full">
-                <Link to="/climate">
-                  <Thermometer className="size-4" aria-hidden /> {t("nav_climate")}
-                </Link>
-              </Button>
               <Button
                 variant="glass"
                 size="touch"
@@ -874,6 +852,8 @@ function Overview() {
           ))}
         </div>
       )}
+
+      <DeviceSheet device={selected} onOpenChange={(o) => !o && setSelectedId(null)} />
 
       <Dialog
         open={confirmScene !== null}

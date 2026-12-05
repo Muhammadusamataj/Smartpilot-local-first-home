@@ -61,6 +61,7 @@ import {
   useCountdown,
 } from "@/components/sp/primitives";
 import { DeviceSheet, ECOSYSTEM_LABEL, KIND_LABEL } from "@/components/sp/DeviceSheet";
+import { CardPowerToggle, CompactDeviceRow } from "@/components/sp/DeviceControls";
 import {
   addDevice,
   cancelLanScan,
@@ -355,9 +356,11 @@ function DevicesPage() {
   // Cards show every action; the list is a dense, scan-friendly view.
   const [layout, setLayout] = useState<"cards" | "list">(() => {
     try {
-      return window.localStorage.getItem(LAYOUT_KEY) === "list" ? "list" : "cards";
+      // Everyday use is switching things on/off: the dense list is the
+      // default; Cards (edit, diagnostics, remove) stay one tap away.
+      return window.localStorage.getItem(LAYOUT_KEY) === "cards" ? "cards" : "list";
     } catch {
-      return "cards";
+      return "list";
     }
   });
   const chooseLayout = (mode: "cards" | "list") => {
@@ -762,16 +765,6 @@ function DevicesPage() {
         sub={t("devices_sub", { n: devices.length })}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="hero"
-              size="touch"
-              onClick={() => {
-                setForm(EMPTY_FORM);
-                setAddOpen(true);
-              }}
-            >
-              <Plus /> Add device
-            </Button>
             <details className="group relative">
               <summary
                 aria-label="More device management options"
@@ -780,6 +773,17 @@ function DevicesPage() {
                 Manage
               </summary>
               <div className="absolute right-0 z-30 mt-2 flex w-52 flex-col gap-1.5 rounded-2xl border border-glass-border bg-card p-2 shadow-glass">
+                <Button
+                  variant="glass"
+                  size="touch"
+                  className="w-full justify-start"
+                  onClick={() => {
+                    setForm(EMPTY_FORM);
+                    setAddOpen(true);
+                  }}
+                >
+                  <Plus /> Add device
+                </Button>
                 <Button
                   variant="glass"
                   size="touch"
@@ -809,6 +813,7 @@ function DevicesPage() {
               <RefreshCw className={cn(connection.state === "refreshing" && "animate-spin")} />
               Refresh
             </Button>
+            {devices.some((d) => d.connection !== "online") && (
             <Button
               variant="glass"
               size="touch"
@@ -820,44 +825,11 @@ function DevicesPage() {
               {busy["ensure"] ? <Loader2 className="animate-spin" /> : <PlugZap />}
               Reconnect
             </Button>
+            )}
           </div>
         }
       />
       <OutageBanner />
-
-      <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
-        <span
-          className={cn(
-            "size-2 shrink-0 rounded-full",
-            connection.state === "live"
-              ? "bg-primary"
-              : connection.state === "refreshing"
-                ? "animate-pulse bg-warning"
-                : "bg-muted-foreground/50",
-          )}
-          aria-hidden
-        />
-        <span>{connection.message}</span>
-      </div>
-
-      {connection.state === "degraded" && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-2xl border border-status-offline/30 bg-status-offline/8 px-4 py-3 text-sm"
-        >
-          <AlertTriangle className="size-4 shrink-0 text-status-offline" aria-hidden />
-          <span className="min-w-0 flex-1 break-words">{connection.message}</span>
-          <Button
-            type="button"
-            size="touch"
-            variant="glass"
-            disabled={!!busy["refresh"]}
-            onClick={() => void reloadAll()}
-          >
-            <RefreshCw /> Retry
-          </Button>
-        </div>
-      )}
 
       {connection.state === "refreshing" && allDevices.length === 0 && (
         <div role="status" className="space-y-2" aria-busy="true">
@@ -868,6 +840,7 @@ function DevicesPage() {
       )}
 
       <div className="space-y-3">
+        {allDevices.length > 8 && (
         <div className="relative">
           <Search
             className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -892,6 +865,7 @@ function DevicesPage() {
             </button>
           )}
         </div>
+        )}
 
         <div
           className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:flex-wrap sm:px-0"
@@ -1374,119 +1348,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Quick power on the device card. Critical loads keep a two-tap arm gate. */
-/** Two-tap window for critical devices; unchanged from the audited 4.5 s. */
-const ARM_WINDOW_MS = 4500;
-
-function CardPowerToggle({ device }: { device: Device }) {
-  const { connection, sendDeviceCommand, log } = useSmartPilot();
-  const [busy, setBusy] = useState(false);
-  const [armed, setArmed] = useState(false);
-  const timer = useRef<number | null>(null);
-  const secondsLeft = useCountdown(armed, ARM_WINDOW_MS);
-
-  useEffect(
-    () => () => {
-      if (timer.current !== null) window.clearTimeout(timer.current);
-    },
-    [],
-  );
-
-  const target: "on" | "off" =
-    device.power.known && device.power.value === "on" ? "off" : "on";
-
-  const fire = async () => {
-    setBusy(true);
-    try {
-      await sendDeviceCommand(
-        device.id,
-        { type: "power", value: target },
-        device.requiresApproval
-          ? { approvedBy: "local-user-two-tap", approvedAt: new Date().toISOString() }
-          : undefined,
-      );
-    } finally {
-      setBusy(false);
-      setArmed(false);
-    }
-  };
-
-  const onClick = (event: React.MouseEvent) => {
-    event.stopPropagation();
-    if (busy || device.connection !== "online") return;
-    if (device.requiresApproval && !armed) {
-      setArmed(true);
-      if (timer.current !== null) window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setArmed(false), ARM_WINDOW_MS);
-      log({
-        kind: "safety",
-        status: "warning",
-        title: `${device.name}: power ${target} armed — tap again to confirm`,
-        deviceId: device.id,
-      });
-      return;
-    }
-    void fire();
-  };
-
-  const label = armed
-    ? `Tap again within ${secondsLeft} s to turn ${target}`
-    : device.power.known
-      ? `Turn ${device.power.value === "on" ? "off" : "on"}`
-      : "Set power";
-
-  return (
-    <button
-      type="button"
-      data-critical={device.requiresApproval ? "true" : undefined}
-      disabled={busy || device.connection !== "online"}
-      aria-label={`${label} ${device.name}`}
-      aria-busy={busy}
-      onClick={onClick}
-      onKeyDown={(event) => event.stopPropagation()}
-      className={cn(
-        "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-all active:scale-[0.97] disabled:opacity-50",
-        armed
-          ? "border-warning/50 bg-warning/15 text-warning"
-          : "border-glass-border bg-accent/40 hover:bg-accent",
-      )}
-    >
-      <Power className="size-3.5" aria-hidden />
-      <span>{armed ? `Confirm · ${secondsLeft}s` : target === "on" ? "On" : "Off"}</span>
-      {busy && <Loader2 className="size-3 animate-spin" aria-hidden />}
-    </button>
-  );
-}
-
 const LAYOUT_KEY = "smartpilot.devices.layout";
-
-/**
- * One dense row: name, verified status, reading age and the same guarded
- * power toggle as the card (two-tap for critical devices). Tapping the row
- * opens the full device sheet; edit/delete/diagnostics stay on the cards view.
- */
-function CompactDeviceRow({ device, onOpen }: { device: Device; onOpen: () => void }) {
-  return (
-    <li className="flex min-h-14 items-center gap-3 bg-background/30 px-3 py-2">
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={`Open ${device.name} details`}
-      >
-        <DeviceGlyph device={device} />
-        <span className="min-w-0 flex-1">
-          <span className="block break-words text-sm font-medium leading-snug">{device.name}</span>
-          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-            <ConnectionPill status={device.connection} />
-            <ReadingAge value={device.lastSeen} />
-          </span>
-        </span>
-      </button>
-      {device.kind === "air_conditioner" ? null : <CardPowerToggle device={device} />}
-    </li>
-  );
-}
 
 function DeviceCard({
   device,

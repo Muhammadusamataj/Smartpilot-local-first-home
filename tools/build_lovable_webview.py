@@ -36,6 +36,7 @@ _OVERLAY_FILES = {
     "lib/smartpilot/store.tsx": "store.tsx",
     "lib/smartpilot/local-backend-adapter.ts": "local-backend-adapter.ts",
     "components/sp/DeviceSheet.tsx": "DeviceSheet.tsx",
+    "components/sp/DeviceControls.tsx": "DeviceControls.tsx",
     "components/sp/AcControl.tsx": "AcControl.tsx",
     "components/sp/primitives.tsx": "primitives.tsx",
     "routes/index.tsx": "index.tsx",

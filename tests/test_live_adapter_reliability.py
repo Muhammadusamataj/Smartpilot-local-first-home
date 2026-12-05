@@ -149,6 +149,32 @@ const commands = calls.slice(before).filter((c) => c.url.includes("/local/comman
 check(commands.length === 1, "command sent exactly once, got " + commands.length);
 check(commands[0].method === "POST" && !commands[0].signal, "command has no abort timeout");
 
+// A command sent *during* a sweep goes out at once. The sweep's read of b
+// started before it (old OFF state) and must not overwrite the ON that the
+// single post-command read found.
+let bState = false;
+behaviour.b = async () => {
+  const value = bState;
+  await sleep(30);
+  return ok({ status: "ok", read_at: 3, values: [{ dp: 1, value }] });
+};
+const reported = [];
+const sweep = adapter.refresh((device) => reported.push(device.id));
+await sleep(10);
+bState = true;
+const sentAt = Date.now();
+const cmd = await adapter.sendCommand("b", { type: "power", value: "on" },
+  { approvedBy: "test", approvedAt: new Date().toISOString() });
+check(cmd.delivered, "command during a sweep delivered");
+check(Date.now() - sentAt < 50, "command did not wait for the sweep");
+const one = await adapter.readOne("b");
+check(one && one.device.power.known && one.device.power.value === "on", "readOne reads ON");
+await sweep;
+const b3 = adapter.liveDevices.find((d) => d.id === "b");
+check(b3.power.known && b3.power.value === "on", "stale sweep read did not overwrite ON");
+check(!reported.includes("b"), "stale sweep read of b was not pushed to the UI");
+check(await adapter.readOne("pro-not-tuya") === null, "readOne ignores unknown ids");
+
 console.log("PASS");
 """
 

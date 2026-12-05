@@ -436,6 +436,8 @@ interface LocalReadJob {
   row: JsonRecord;
   device: SwitchDevice;
   error: string | null;
+  /** A command for this device was sent while this read was running. */
+  superseded?: boolean;
 }
 
 /** Run `task` over `items` with at most `limit` in flight. */
@@ -474,6 +476,13 @@ export class LocalBackendAdapter implements DeviceAdapter {
    * by the UI) instead of dropping to "unknown"; it never claims a new read.
    */
   private _lastVerified = new Map<string, Reported<string>>();
+  /**
+   * When a command was last sent per device. A sweep read that *started*
+   * before it describes the old state, so it must not overwrite the card.
+   * This lets a command go out at once instead of waiting for the sweep
+   * (the backend already serialises access per device).
+   */
+  private _commandAt = new Map<string, number>();
 
   /** One bounded, read-only status read. Returns fresh points or null. */
   private async _readLocal(job: LocalReadJob): Promise<LiveDpPoint[] | null> {
@@ -576,6 +585,7 @@ export class LocalBackendAdapter implements DeviceAdapter {
       return failure("invalid_value");
     }
     try {
+      this._commandAt.set(deviceId, Date.now());
       const reply = await postJson(`${LOCAL}/command`, {
         device_id: text(row["id"]),
         dp: String(dp),
@@ -585,6 +595,24 @@ export class LocalBackendAdapter implements DeviceAdapter {
     } catch (error) {
       return failure((error as Error).message);
     }
+  }
+
+  /**
+   * One fresh read-only status read of a single Tuya device, used right after
+   * a command instead of a whole sweep. Returns null for an AC or a failed
+   * read (the caller then falls back to a normal refresh).
+   */
+  async readOne(deviceId: string): Promise<{ device: Device; points: LiveDpPoint[] } | null> {
+    const current = this._liveDevices.find((item) => item.id === deviceId);
+    const row = this._localRows.get(deviceId);
+    if (!current || !row || current.kind === "air_conditioner") return null;
+    const device = cloneDevice(current) as SwitchDevice;
+    const job: LocalReadJob = { id: deviceId, name: device.name, row, device, error: null };
+    const points = await this._readLocal(job);
+    if (points === null) return null;
+    this._liveDevices = this._liveDevices.map((item) => (item.id === deviceId ? device : item));
+    this._localPoints = { ...this._localPoints, [deviceId]: points };
+    return { device: cloneDevice(device), points };
   }
 
   async listDevices(): Promise<Device[]> {
@@ -613,6 +641,7 @@ export class LocalBackendAdapter implements DeviceAdapter {
    */
   async refresh(
     onDevice?: (device: Device, points: LiveDpPoint[]) => void,
+    onCatalogue?: (devices: Device[], points: Record<string, LiveDpPoint[]>) => void,
   ): Promise<LiveRefreshResult> {
     const errors: string[] = [];
     let verifiedDevices = 0;
@@ -670,10 +699,26 @@ export class LocalBackendAdapter implements DeviceAdapter {
       jobs.push({ id, name, row, device, error: null });
     }
 
+    // Publish the real device list now (catalogue state, power unknown), so
+    // the screen shows the right cards at once and each fresh read can patch
+    // its card the moment it lands, instead of after the whole sweep.
+    onCatalogue?.(
+      nextDevices.map((device) => ({ ...cloneDevice(device), power: { known: false } }) as Device),
+      { ...nextPoints },
+    );
+
     // Count only an actual fresh status read; the catalogue flag alone is a
     // cached claim and must not inflate the verified-device count.
     const readJob = async (job: LocalReadJob): Promise<void> => {
+      const started = Date.now();
       const points = await this._readLocal(job);
+      if ((this._commandAt.get(job.id) ?? 0) >= started) {
+        // Read raced a command: keep the post-command state, don't retry.
+        job.superseded = true;
+        job.error = null;
+        if (points !== null) verifiedDevices += 1;
+        return;
+      }
       if (points === null) return;
       nextPoints[job.id] = points;
       verifiedDevices += 1;
@@ -687,6 +732,12 @@ export class LocalBackendAdapter implements DeviceAdapter {
       await runLimited(failed, READ_CONCURRENCY, readJob);
     }
     for (const job of jobs) {
+      if (job.superseded) {
+        const latest = this._liveDevices.find((item) => item.id === job.id);
+        if (latest) nextDevices[nextDevices.indexOf(job.device)] = latest;
+        if (this._localPoints[job.id]) nextPoints[job.id] = this._localPoints[job.id];
+        continue;
+      }
       if (job.error === null) continue;
       errors.push(`${job.name}: ${job.error}`);
       const remembered = this._lastVerified.get(job.id);
@@ -730,6 +781,7 @@ export class LocalBackendAdapter implements DeviceAdapter {
       nextDevices.push(device);
       let summary: JsonRecord | null = backendRow;
       let status: JsonRecord | null = null;
+      const pollStarted = Date.now();
       try {
         // Read-only poll, so it is bounded like any other read.
         const polled = await requestJson(`${HAIER}/poll`, {
@@ -791,6 +843,12 @@ export class LocalBackendAdapter implements DeviceAdapter {
         if (typeof statusData["eco_level"] === "number") live.eco = statusData["eco_level"] === 5;
       }
       nextAcStatus[device.id] = live;
+      if ((this._commandAt.get(device.id) ?? 0) >= pollStarted) {
+        // The poll raced a command; keep the newer post-command state.
+        const latest = this._liveDevices.find((item) => item.id === device.id);
+        if (latest) nextDevices[nextDevices.indexOf(device)] = latest;
+        if (this._haierStatus[device.id]) nextAcStatus[device.id] = this._haierStatus[device.id];
+      }
     }
     this._haierStatus = nextAcStatus;
     this._haierModes = nextModes;
@@ -831,6 +889,7 @@ export class LocalBackendAdapter implements DeviceAdapter {
     const slot = device ? HAIER_SLOT[device.name] : null;
     if (!device || device.kind !== "air_conditioner" || !slot) return failure("unknown_device");
     try {
+      this._commandAt.set(device.id, Date.now());
       const reply = await postJson(`${HAIER}/mode`, { slot, mode });
       return delivered(reply);
     } catch (error) {
@@ -848,6 +907,7 @@ export class LocalBackendAdapter implements DeviceAdapter {
     const dp = switchDp(row ?? null);
     if (!row || !dp) return failure("unknown_control_dp");
     try {
+      this._commandAt.set(device.id, Date.now());
       const reply = await postJson(`${LOCAL}/command`, {
         device_id: text(row["id"]),
         dp,
@@ -895,6 +955,7 @@ export class LocalBackendAdapter implements DeviceAdapter {
         return failure("unknown_command");
     }
     try {
+      this._commandAt.set(device.id, Date.now());
       const reply = await postJson(`${HAIER}/command`, { slot, command: name, value });
       return delivered(reply);
     } catch (error) {

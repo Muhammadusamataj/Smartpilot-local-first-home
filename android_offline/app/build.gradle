@@ -16,8 +16,8 @@ android {
         applicationId 'com.example.tuyalocalkey.offline.v2'
         minSdk 24
         targetSdk 34
-        versionCode 37
-        versionName '1.36'
+        versionCode 38
+        versionName '1.37'
 
         ndk {
             // Chaquopy needs explicit ABIs. These match the Android wheels

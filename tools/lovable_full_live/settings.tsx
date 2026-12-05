@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Cloud,
   Copy,
   Cpu,
@@ -527,6 +528,8 @@ function SettingsPage() {
 
   const p = state.prefs;
   const [sectionFilter, setSectionFilter] = useState("");
+  // Day-to-day use needs only a few sections; set-up ones stay one tap away.
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const needle = sectionFilter.trim().toLowerCase();
   const matchesSection = (keywords: string) =>
     !needle || keywords.toLowerCase().includes(needle);
@@ -1144,35 +1147,6 @@ function SettingsPage() {
           </Panel>
         )}
 
-        {matchesSection("integration status local backend") && (
-          <Panel>
-            <PanelTitle icon={Network}>Integration status</PanelTitle>
-            <ul className="space-y-2">
-              {INTEGRATIONS.map((item) => (
-                <li
-                  key={item.name}
-                  className="flex items-start gap-3 rounded-2xl border border-glass-border bg-muted/30 p-3"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{item.name}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{item.body}</p>
-                  </div>
-                  <Badge variant="info">{item.status}</Badge>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-4 rounded-2xl border border-glass-border bg-muted/30 p-3 text-xs text-muted-foreground">
-              <p className="font-medium text-foreground">Active adapter: {adapter.label}</p>
-              <p className="mt-0.5">
-                Live hardware access:{" "}
-                {adapter.isLive
-                  ? "yes — writes stay behind the backend's verified-read and approval gates"
-                  : "no — every command returns “not delivered”"}.
-              </p>
-            </div>
-          </Panel>
-        )}
-
         {matchesSection("network reconnect scan ensure diagnostics") && (
           <Panel>
             <PanelTitle icon={Wifi}>Network &amp; reconnect</PanelTitle>
@@ -1263,51 +1237,6 @@ function SettingsPage() {
                 </DialogFooter>
               </DialogContent>
             </Dialog>
-          </Panel>
-        )}
-
-        {matchesSection("backup restore zip download") && (
-          <Panel>
-            <PanelTitle icon={Download}>Backup &amp; restore</PanelTitle>
-            <div className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Save a copy of this phone's local configuration, or restore one you already
-                downloaded.
-              </p>
-              <Button asChild variant="glass" size="touch" className="rounded-xl active:scale-[0.98]">
-                <a
-                  href={BACKUP_URL}
-                  download="smartpilot-backup.zip"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-2"
-                >
-                  <span>Download backup</span>
-                  <Download className="size-4" aria-hidden />
-                </a>
-              </Button>
-              <div className="space-y-2">
-                <Label htmlFor="restore-file">Backup file (.zip)</Label>
-                <Input
-                  id="restore-file"
-                  type="file"
-                  accept=".zip,application/zip"
-                  className="h-auto rounded-xl py-2"
-                  onChange={(event) => setRestoreFile(event.target.files?.[0] ?? null)}
-                />
-              </div>
-              <ConfirmButton
-                label="Restore from file"
-                icon={FileUp}
-                variant="destructive"
-                confirmLabel="Restore"
-                title="Restore this backup?"
-                body="This replaces saved local configuration on this phone. Devices may need to be re-added. Take a fresh backup first if you are unsure."
-                onConfirm={() => void runRestore()}
-                disabled={!restoreFile || backupAction.busy}
-              />
-              <StateNote action={backupAction} />
-            </div>
           </Panel>
         )}
 
@@ -1461,775 +1390,877 @@ function SettingsPage() {
           </Panel>
         )}
 
-        {matchesSection("family hub share connect client") && (
-          <Panel className="lg:col-span-2">
-            <PanelTitle icon={Users}>
-              Family Hub <Badge variant="unknown">Optional</Badge>
-            </PanelTitle>
-            <div className="space-y-4">
-              <div className="grid gap-2 sm:grid-cols-2">
-                <PanelRow label="Mode">
-                  <Badge variant="info">{familyMode}</Badge>
-                </PanelRow>
-                <PanelRow label="Connection">
-                  <Badge variant={familyConnected ? "ok" : "unknown"}>
-                    {familyConnected ? "Connected" : familyMode === "client" ? "Not connected" : "—"}
-                  </Badge>
-                </PanelRow>
-                <PanelRow label="Direct mode">
-                  <Badge variant={familyDirect ? "ok" : "preview"}>
-                    {familyDirect ? "on" : "off"}
-                  </Badge>
-                </PanelRow>
-                <PanelRow label="Hub address">{str(family?.["hub_url"]) || "—"}</PanelRow>
-              </div>
-              {str(family?.["last_error"]) && (
-                <p role="alert" className="text-xs text-status-offline">
-                  {str(family?.["last_error"])}
+        <div className="lg:col-span-2">
+          <Button
+            type="button"
+            variant="glass"
+            size="touch"
+            className="h-auto min-h-14 w-full justify-between gap-3 rounded-2xl px-4 py-3 text-left"
+            aria-expanded={advancedOpen || !!sectionFilter}
+            onClick={() => setAdvancedOpen((open) => !open)}
+          >
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold">Advanced settings</span>
+              <span className="block whitespace-normal text-xs font-normal text-muted-foreground">
+                Set up once: Haier keys, backup, Family Hub, remote access, security, capabilities…
+              </span>
+            </span>
+            <ChevronDown
+              className={cn("size-4 shrink-0 transition-transform", (advancedOpen || !!sectionFilter) && "rotate-180")}
+              aria-hidden
+            />
+          </Button>
+        </div>
+
+        {(advancedOpen || !!sectionFilter) && (
+          <>
+
+          {matchesSection("integration status local backend") && (
+            <Panel>
+              <PanelTitle icon={Network}>Integration status</PanelTitle>
+              <ul className="space-y-2">
+                {INTEGRATIONS.map((item) => (
+                  <li
+                    key={item.name}
+                    className="flex items-start gap-3 rounded-2xl border border-glass-border bg-muted/30 p-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium">{item.name}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{item.body}</p>
+                    </div>
+                    <Badge variant="info">{item.status}</Badge>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-4 rounded-2xl border border-glass-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                <p className="font-medium text-foreground">Active adapter: {adapter.label}</p>
+                <p className="mt-0.5">
+                  Live hardware access:{" "}
+                  {adapter.isLive
+                    ? "yes — writes stay behind the backend's verified-read and approval gates"
+                    : "no — every command returns “not delivered”"}.
                 </p>
-              )}
-              <div>
-                <p className="mb-2 text-sm font-medium">Mode</p>
-                <Segmented<FamilyMode>
-                  label="Family Hub mode"
-                  value={familyMode}
-                  onChange={(value) => {
-                    if (value !== familyMode) setPendingMode(value);
-                  }}
-                  options={[
-                    { v: "off", label: "Off", icon: Unplug },
-                    { v: "hub", label: "This phone is hub", icon: Radio },
-                    { v: "client", label: "Connect to hub", icon: Link2 },
-                  ]}
-                />
               </div>
-              {familyMode === "hub" && (
-                <div className="space-y-2 rounded-2xl border border-glass-border bg-muted/30 p-3 text-xs text-muted-foreground">
-                  <p className="font-medium text-foreground tabular">
-                    Hub address:{" "}
-                    {familyLanIp ? `http://${familyLanIp}:8000` : "Wi-Fi address not available"}
-                  </p>
-                  {familyDirect ? (
-                    <p>
-                      Share this address and the Direct mode username/password with the family phone.
-                    </p>
-                  ) : (
-                    <p className="text-status-offline">
-                      Direct mode is off. Set a username/password and enable Direct mode first.
-                    </p>
-                  )}
+            </Panel>
+          )}
+
+          {matchesSection("backup restore zip download") && (
+            <Panel>
+              <PanelTitle icon={Download}>Backup &amp; restore</PanelTitle>
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Save a copy of this phone's local configuration, or restore one you already
+                  downloaded.
+                </p>
+                <Button asChild variant="glass" size="touch" className="rounded-xl active:scale-[0.98]">
+                  <a
+                    href={BACKUP_URL}
+                    download="smartpilot-backup.zip"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2"
+                  >
+                    <span>Download backup</span>
+                    <Download className="size-4" aria-hidden />
+                  </a>
+                </Button>
+                <div className="space-y-2">
+                  <Label htmlFor="restore-file">Backup file (.zip)</Label>
+                  <Input
+                    id="restore-file"
+                    type="file"
+                    accept=".zip,application/zip"
+                    className="h-auto rounded-xl py-2"
+                    onChange={(event) => setRestoreFile(event.target.files?.[0] ?? null)}
+                  />
                 </div>
-              )}
-              {familyMode === "client" && (
+                <ConfirmButton
+                  label="Restore from file"
+                  icon={FileUp}
+                  variant="destructive"
+                  confirmLabel="Restore"
+                  title="Restore this backup?"
+                  body="This replaces saved local configuration on this phone. Devices may need to be re-added. Take a fresh backup first if you are unsure."
+                  onConfirm={() => void runRestore()}
+                  disabled={!restoreFile || backupAction.busy}
+                />
+                <StateNote action={backupAction} />
+              </div>
+            </Panel>
+          )}
+
+          {matchesSection("family hub share connect client") && (
+            <Panel className="lg:col-span-2">
+              <PanelTitle icon={Users}>
+                Family Hub <Badge variant="unknown">Optional</Badge>
+              </PanelTitle>
+              <div className="space-y-4">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <PanelRow label="Mode">
+                    <Badge variant="info">{familyMode}</Badge>
+                  </PanelRow>
+                  <PanelRow label="Connection">
+                    <Badge variant={familyConnected ? "ok" : "unknown"}>
+                      {familyConnected ? "Connected" : familyMode === "client" ? "Not connected" : "—"}
+                    </Badge>
+                  </PanelRow>
+                  <PanelRow label="Direct mode">
+                    <Badge variant={familyDirect ? "ok" : "preview"}>
+                      {familyDirect ? "on" : "off"}
+                    </Badge>
+                  </PanelRow>
+                  <PanelRow label="Hub address">{str(family?.["hub_url"]) || "—"}</PanelRow>
+                </div>
+                {str(family?.["last_error"]) && (
+                  <p role="alert" className="text-xs text-status-offline">
+                    {str(family?.["last_error"])}
+                  </p>
+                )}
+                <div>
+                  <p className="mb-2 text-sm font-medium">Mode</p>
+                  <Segmented<FamilyMode>
+                    label="Family Hub mode"
+                    value={familyMode}
+                    onChange={(value) => {
+                      if (value !== familyMode) setPendingMode(value);
+                    }}
+                    options={[
+                      { v: "off", label: "Off", icon: Unplug },
+                      { v: "hub", label: "This phone is hub", icon: Radio },
+                      { v: "client", label: "Connect to hub", icon: Link2 },
+                    ]}
+                  />
+                </div>
+                {familyMode === "hub" && (
+                  <div className="space-y-2 rounded-2xl border border-glass-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                    <p className="font-medium text-foreground tabular">
+                      Hub address:{" "}
+                      {familyLanIp ? `http://${familyLanIp}:8000` : "Wi-Fi address not available"}
+                    </p>
+                    {familyDirect ? (
+                      <p>
+                        Share this address and the Direct mode username/password with the family phone.
+                      </p>
+                    ) : (
+                      <p className="text-status-offline">
+                        Direct mode is off. Set a username/password and enable Direct mode first.
+                      </p>
+                    )}
+                  </div>
+                )}
+                {familyMode === "client" && (
+                  <div className="space-y-3 rounded-2xl border border-glass-border bg-muted/30 p-3">
+                    <p className="text-xs text-muted-foreground">
+                      Saved encrypted on this phone; the password is never shown again.
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="family-url">Hub address</Label>
+                        <Input
+                          id="family-url"
+                          value={hubUrl}
+                          onChange={(e) => setHubUrl(e.target.value)}
+                          placeholder="http://192.168.1.10:8000"
+                          autoComplete="off"
+                          className="h-11 rounded-xl tabular"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="family-user">Hub username</Label>
+                        <Input
+                          id="family-user"
+                          value={hubUser}
+                          onChange={(e) => setHubUser(e.target.value)}
+                          autoComplete="username"
+                          className="h-11 rounded-xl"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="family-pass">Hub password</Label>
+                        <Input
+                          id="family-pass"
+                          type="password"
+                          value={hubPass}
+                          onChange={(e) => setHubPass(e.target.value)}
+                          autoComplete="current-password"
+                          className="h-11 rounded-xl"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <ConfirmButton
+                        label="Connect to hub"
+                        icon={Link2}
+                        title="Save hub credentials and connect?"
+                        body="The address, username and password are stored encrypted on this phone. They are never displayed here again."
+                        onConfirm={() => void connectFamily()}
+                        disabled={familyAction.busy}
+                      />
+                      <Button
+                        variant="glass"
+                        size="touch"
+                        className="rounded-xl active:scale-[0.98]"
+                        disabled={familyAction.busy}
+                        onClick={() => void checkFamily()}
+                      >
+                        <Activity className="size-4" aria-hidden />
+                        <span>Check connection</span>
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                <ConfirmButton
+                  label="Disconnect & clear credentials"
+                  icon={Unplug}
+                  variant="destructive"
+                  confirmLabel="Disconnect"
+                  title="Disconnect from the hub?"
+                  body="Removes the saved hub address and credentials from this phone. Local control of your own devices stays available."
+                  onConfirm={() => void disconnectFamily()}
+                  disabled={familyMode !== "client" || familyAction.busy}
+                />
+                <StateNote action={familyAction} />
+              </div>
+              <Dialog
+                open={pendingMode !== null}
+                onOpenChange={(open) => {
+                  if (!open) setPendingMode(null);
+                }}
+              >
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Change Family Hub mode?</DialogTitle>
+                    <DialogDescription>
+                      Switching mode updates saved sharing configuration on this phone. The hub phone
+                      must stay on the same Wi-Fi and powered on.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <DialogFooter>
+                    <Button
+                      type="button"
+                      variant="glass"
+                      size="touch"
+                      onClick={() => setPendingMode(null)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      size="touch"
+                      disabled={!pendingMode}
+                      onClick={() => {
+                        if (pendingMode) void applyFamilyMode(pendingMode);
+                      }}
+                    >
+                      Apply mode
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </Panel>
+          )}
+
+          {matchesSection("haier keys cloud key renew sign in") && (
+            <Panel>
+              <PanelTitle icon={Cloud}>
+                Haier cloud keys <Badge variant="unknown">Optional</Badge>
+              </PanelTitle>
+              <div className="mb-4 flex flex-wrap gap-2">
+                {AC_DEVICES.map((acDevice) => (
+                  <Button
+                    key={acDevice.id}
+                    type="button"
+                    size="touch"
+                    variant="glass"
+                    className="rounded-xl active:scale-[0.98]"
+                    onClick={() => setAcSetupDevice(acDevice)}
+                  >
+                    <Cpu className="size-4" aria-hidden />
+                    <span>Setup {acDevice.name}</span>
+                  </Button>
+                ))}
+              </div>
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <PanelRow label="Cloud sign-in">
+                    <Badge variant={cloudLoggedIn ? "ok" : "unknown"}>
+                      {cloudLoggedIn ? "Active" : "Not signed in"}
+                    </Badge>
+                  </PanelRow>
+                  <PanelRow label="Zone">{str(cloudStatus?.["zone"]) || "—"}</PanelRow>
+                  <PanelRow label="Last renewal">{timeLabel(cloudStatus?.["last_renew"])}</PanelRow>
+                </div>
+                {cloudSlots.length > 0 && (
+                  <ul className="space-y-2">
+                    {cloudSlots.map((slot, index) => {
+                      const item = asObj(slot);
+                      const id = str(item["id"]);
+                      const version = item["key_version"];
+                      return (
+                        <li
+                          key={id || index}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-glass-border bg-muted/30 px-3 py-2 text-sm"
+                        >
+                          <span className="min-w-0 break-words">{haierSlotLabel(id)}</span>
+                          <Badge variant={item["device_id"] ? "info" : "unknown"}>
+                            {item["device_id"]
+                              ? `key v${typeof version === "number" ? version : "?"}`
+                              : "not configured"}
+                          </Badge>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
                 <div className="space-y-3 rounded-2xl border border-glass-border bg-muted/30 p-3">
                   <p className="text-xs text-muted-foreground">
-                    Saved encrypted on this phone; the password is never shown again.
+                    Used once to renew rotated local keys. Passwords are sent to the backend and never
+                    shown here. Direct LAN control does not need a cloud account.
                   </p>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="family-url">Hub address</Label>
-                      <Input
-                        id="family-url"
-                        value={hubUrl}
-                        onChange={(e) => setHubUrl(e.target.value)}
-                        placeholder="http://192.168.1.10:8000"
-                        autoComplete="off"
-                        className="h-11 rounded-xl tabular"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="family-user">Hub username</Label>
-                      <Input
-                        id="family-user"
-                        value={hubUser}
-                        onChange={(e) => setHubUser(e.target.value)}
-                        autoComplete="username"
-                        className="h-11 rounded-xl"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="family-pass">Hub password</Label>
-                      <Input
-                        id="family-pass"
-                        type="password"
-                        value={hubPass}
-                        onChange={(e) => setHubPass(e.target.value)}
-                        autoComplete="current-password"
-                        className="h-11 rounded-xl"
-                      />
-                    </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="haier-user">HaiSmart username</Label>
+                    <Input
+                      id="haier-user"
+                      value={cloudUser}
+                      onChange={(e) => setCloudUser(e.target.value)}
+                      autoComplete="username"
+                      className="h-11 rounded-xl"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="haier-pass">Password</Label>
+                    <Input
+                      id="haier-pass"
+                      type="password"
+                      value={cloudPass}
+                      onChange={(e) => setCloudPass(e.target.value)}
+                      autoComplete="current-password"
+                      className="h-11 rounded-xl"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="haier-zone">Zone (optional)</Label>
+                    <Input
+                      id="haier-zone"
+                      value={cloudZone}
+                      onChange={(e) => setCloudZone(e.target.value)}
+                      placeholder="e.g. PK"
+                      autoComplete="off"
+                      className="h-11 rounded-xl"
+                    />
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <ConfirmButton
-                      label="Connect to hub"
-                      icon={Link2}
-                      title="Save hub credentials and connect?"
-                      body="The address, username and password are stored encrypted on this phone. They are never displayed here again."
-                      onConfirm={() => void connectFamily()}
-                      disabled={familyAction.busy}
+                      label="Sign in & renew keys"
+                      icon={Cloud}
+                      title="Renew Haier local keys?"
+                      body="Signs in once and writes renewed keys straight to the encrypted config. Key values are never displayed in this UI."
+                      onConfirm={() => void submitCloud()}
+                      disabled={cloudAction.busy}
                     />
+                    <ConfirmButton
+                      label="Sign out"
+                      icon={Unplug}
+                      variant="destructive"
+                      confirmLabel="Sign out"
+                      title="Forget the Haier cloud session?"
+                      body="Removes the saved refresh token. Direct LAN control and saved local keys are unchanged."
+                      onConfirm={() => void logoutCloud()}
+                      disabled={!cloudLoggedIn || cloudAction.busy}
+                    />
+                  </div>
+                </div>
+                <StateNote action={cloudAction} />
+              </div>
+            </Panel>
+          )}
+
+          {matchesSection("security sign in login logout qr") && (
+            <Panel>
+              <PanelTitle icon={UserLock}>Security &amp; sign-in</PanelTitle>
+              <div className="space-y-4">
+                <PanelRow label="Tuya account">
+                  <Badge variant={loggedIn ? "ok" : "unknown"}>
+                    {loggedIn ? "Signed in" : "Not signed in"}
+                  </Badge>
+                </PanelRow>
+                {!loggedIn && !qrActive && (
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="user-code">Tuya user code</Label>
+                      <Input
+                        id="user-code"
+                        value={userCode}
+                        onChange={(e) => setUserCode(e.target.value)}
+                        placeholder="Code from Smart Life"
+                        autoComplete="off"
+                        className="h-11 rounded-xl"
+                      />
+                    </div>
                     <Button
                       variant="glass"
                       size="touch"
                       className="rounded-xl active:scale-[0.98]"
-                      disabled={familyAction.busy}
-                      onClick={() => void checkFamily()}
+                      disabled={authAction.busy}
+                      onClick={() => void startLogin()}
                     >
-                      <Activity className="size-4" aria-hidden />
-                      <span>Check connection</span>
+                      <QrCode className="size-4" aria-hidden />
+                      <span>Start QR sign-in</span>
                     </Button>
                   </div>
-                </div>
-              )}
-              <ConfirmButton
-                label="Disconnect & clear credentials"
-                icon={Unplug}
-                variant="destructive"
-                confirmLabel="Disconnect"
-                title="Disconnect from the hub?"
-                body="Removes the saved hub address and credentials from this phone. Local control of your own devices stays available."
-                onConfirm={() => void disconnectFamily()}
-                disabled={familyMode !== "client" || familyAction.busy}
-              />
-              <StateNote action={familyAction} />
-            </div>
-            <Dialog
-              open={pendingMode !== null}
-              onOpenChange={(open) => {
-                if (!open) setPendingMode(null);
-              }}
-            >
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Change Family Hub mode?</DialogTitle>
-                  <DialogDescription>
-                    Switching mode updates saved sharing configuration on this phone. The hub phone
-                    must stay on the same Wi-Fi and powered on.
-                  </DialogDescription>
-                </DialogHeader>
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="glass"
-                    size="touch"
-                    onClick={() => setPendingMode(null)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    size="touch"
-                    disabled={!pendingMode}
-                    onClick={() => {
-                      if (pendingMode) void applyFamilyMode(pendingMode);
-                    }}
-                  >
-                    Apply mode
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          </Panel>
-        )}
-
-        {matchesSection("haier keys cloud key renew sign in") && (
-          <Panel>
-            <PanelTitle icon={Cloud}>
-              Haier cloud keys <Badge variant="unknown">Optional</Badge>
-            </PanelTitle>
-            <div className="mb-4 flex flex-wrap gap-2">
-              {AC_DEVICES.map((acDevice) => (
-                <Button
-                  key={acDevice.id}
-                  type="button"
-                  size="touch"
-                  variant="glass"
-                  className="rounded-xl active:scale-[0.98]"
-                  onClick={() => setAcSetupDevice(acDevice)}
-                >
-                  <Cpu className="size-4" aria-hidden />
-                  <span>Setup {acDevice.name}</span>
-                </Button>
-              ))}
-            </div>
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <PanelRow label="Cloud sign-in">
-                  <Badge variant={cloudLoggedIn ? "ok" : "unknown"}>
-                    {cloudLoggedIn ? "Active" : "Not signed in"}
-                  </Badge>
-                </PanelRow>
-                <PanelRow label="Zone">{str(cloudStatus?.["zone"]) || "—"}</PanelRow>
-                <PanelRow label="Last renewal">{timeLabel(cloudStatus?.["last_renew"])}</PanelRow>
-              </div>
-              {cloudSlots.length > 0 && (
-                <ul className="space-y-2">
-                  {cloudSlots.map((slot, index) => {
-                    const item = asObj(slot);
-                    const id = str(item["id"]);
-                    const version = item["key_version"];
-                    return (
-                      <li
-                        key={id || index}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-glass-border bg-muted/30 px-3 py-2 text-sm"
-                      >
-                        <span className="min-w-0 break-words">{haierSlotLabel(id)}</span>
-                        <Badge variant={item["device_id"] ? "info" : "unknown"}>
-                          {item["device_id"]
-                            ? `key v${typeof version === "number" ? version : "?"}`
-                            : "not configured"}
-                        </Badge>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              <div className="space-y-3 rounded-2xl border border-glass-border bg-muted/30 p-3">
-                <p className="text-xs text-muted-foreground">
-                  Used once to renew rotated local keys. Passwords are sent to the backend and never
-                  shown here. Direct LAN control does not need a cloud account.
-                </p>
-                <div className="space-y-1.5">
-                  <Label htmlFor="haier-user">HaiSmart username</Label>
-                  <Input
-                    id="haier-user"
-                    value={cloudUser}
-                    onChange={(e) => setCloudUser(e.target.value)}
-                    autoComplete="username"
-                    className="h-11 rounded-xl"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="haier-pass">Password</Label>
-                  <Input
-                    id="haier-pass"
-                    type="password"
-                    value={cloudPass}
-                    onChange={(e) => setCloudPass(e.target.value)}
-                    autoComplete="current-password"
-                    className="h-11 rounded-xl"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="haier-zone">Zone (optional)</Label>
-                  <Input
-                    id="haier-zone"
-                    value={cloudZone}
-                    onChange={(e) => setCloudZone(e.target.value)}
-                    placeholder="e.g. PK"
-                    autoComplete="off"
-                    className="h-11 rounded-xl"
-                  />
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <ConfirmButton
-                    label="Sign in & renew keys"
-                    icon={Cloud}
-                    title="Renew Haier local keys?"
-                    body="Signs in once and writes renewed keys straight to the encrypted config. Key values are never displayed in this UI."
-                    onConfirm={() => void submitCloud()}
-                    disabled={cloudAction.busy}
-                  />
+                )}
+                {qrActive && (
+                  <div className="space-y-3">
+                    <img
+                      src={qr}
+                      alt="QR code to scan in the Smart Life app"
+                      className="mx-auto h-44 w-44 rounded-2xl bg-white p-2"
+                    />
+                    <p role="status" className="text-center text-sm text-muted-foreground">
+                      {qrStatus}
+                    </p>
+                    <Button
+                      variant="glass"
+                      size="touch"
+                      className="rounded-xl active:scale-[0.98]"
+                      onClick={cancelLogin}
+                    >
+                      Cancel sign-in
+                    </Button>
+                  </div>
+                )}
+                {loggedIn && (
                   <ConfirmButton
                     label="Sign out"
                     icon={Unplug}
                     variant="destructive"
                     confirmLabel="Sign out"
-                    title="Forget the Haier cloud session?"
-                    body="Removes the saved refresh token. Direct LAN control and saved local keys are unchanged."
-                    onConfirm={() => void logoutCloud()}
-                    disabled={!cloudLoggedIn || cloudAction.busy}
-                  />
-                </div>
-              </div>
-              <StateNote action={cloudAction} />
-            </div>
-          </Panel>
-        )}
-
-        {matchesSection("security sign in login logout qr") && (
-          <Panel>
-            <PanelTitle icon={UserLock}>Security &amp; sign-in</PanelTitle>
-            <div className="space-y-4">
-              <PanelRow label="Tuya account">
-                <Badge variant={loggedIn ? "ok" : "unknown"}>
-                  {loggedIn ? "Signed in" : "Not signed in"}
-                </Badge>
-              </PanelRow>
-              {!loggedIn && !qrActive && (
-                <div className="space-y-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="user-code">Tuya user code</Label>
-                    <Input
-                      id="user-code"
-                      value={userCode}
-                      onChange={(e) => setUserCode(e.target.value)}
-                      placeholder="Code from Smart Life"
-                      autoComplete="off"
-                      className="h-11 rounded-xl"
-                    />
-                  </div>
-                  <Button
-                    variant="glass"
-                    size="touch"
-                    className="rounded-xl active:scale-[0.98]"
+                    title="Sign out of Tuya?"
+                    body="Deletes the saved session and local device list from this phone. You will need to scan a new QR code to sign in again."
+                    onConfirm={() => void doLogout()}
                     disabled={authAction.busy}
-                    onClick={() => void startLogin()}
-                  >
-                    <QrCode className="size-4" aria-hidden />
-                    <span>Start QR sign-in</span>
-                  </Button>
-                </div>
-              )}
-              {qrActive && (
-                <div className="space-y-3">
-                  <img
-                    src={qr}
-                    alt="QR code to scan in the Smart Life app"
-                    className="mx-auto h-44 w-44 rounded-2xl bg-white p-2"
                   />
-                  <p role="status" className="text-center text-sm text-muted-foreground">
-                    {qrStatus}
-                  </p>
-                  <Button
-                    variant="glass"
-                    size="touch"
-                    className="rounded-xl active:scale-[0.98]"
-                    onClick={cancelLogin}
-                  >
-                    Cancel sign-in
-                  </Button>
-                </div>
-              )}
-              {loggedIn && (
-                <ConfirmButton
-                  label="Sign out"
-                  icon={Unplug}
-                  variant="destructive"
-                  confirmLabel="Sign out"
-                  title="Sign out of Tuya?"
-                  body="Deletes the saved session and local device list from this phone. You will need to scan a new QR code to sign in again."
-                  onConfirm={() => void doLogout()}
-                  disabled={authAction.busy}
-                />
-              )}
-              <StateNote action={authAction} />
-              <p className="text-xs text-muted-foreground">
-                Sign-in stores a session in this app's private storage. No password or key value is
-                shown in the UI.
-              </p>
-            </div>
-          </Panel>
-        )}
-
-        {matchesSection("support report diagnostics") && (
-          <Panel>
-            <PanelTitle icon={FileDown}>Support report</PanelTitle>
-            <div className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Save allowlisted diagnostics for one device. Credentials and key values are never
-                included.
-              </p>
-              <div className="space-y-2">
-                <Label htmlFor="support-device">Device ID</Label>
-                <Input
-                  id="support-device"
-                  list="known-device-ids"
-                  value={supportDevice}
-                  onChange={(event) => setSupportDevice(event.target.value)}
-                  placeholder="Backend device ID"
-                  autoComplete="off"
-                  className="h-11 rounded-xl"
-                />
-              </div>
-              <Button
-                variant="glass"
-                size="touch"
-                className="rounded-xl active:scale-[0.98]"
-                disabled={!supportDevice.trim() || supportAction.busy}
-                onClick={() => void makeReport()}
-              >
-                <FileDown className="size-4" aria-hidden />
-                <span>Generate report</span>
-              </Button>
-              <StateNote action={supportAction} />
-              {reportText && <PreBlock text={reportText} />}
-            </div>
-          </Panel>
-        )}
-
-        {matchesSection("remote tailscale direct access vpn") && (
-          <Panel>
-            <PanelTitle icon={ShieldCheck}>Remote access</PanelTitle>
-            <div className="flex flex-wrap gap-1.5">
-              <Badge variant={tailnetUrl ? "ok" : "unknown"}>
-                <Lock className="size-3" aria-hidden />{" "}
-                {tailnetUrl ? "Tailnet address detected" : "Tailnet URL unavailable"}
-              </Badge>
-              <Badge variant={directOn ? "ok" : "unknown"}>
-                <ShieldCheck className="size-3" aria-hidden /> Direct access{" "}
-                {directOn ? "on" : "off"}
-              </Badge>
-              <Badge variant={haAvailable ? "ok" : "unknown"}>
-                <Cloud className="size-3" aria-hidden /> HA ingress{" "}
-                {haAvailable ? "available" : "not detected"}
-              </Badge>
-            </div>
-
-            {tailnetUrl ? (
-              <div className="mt-4 rounded-2xl border border-glass-border bg-muted/30 p-3">
+                )}
+                <StateNote action={authAction} />
                 <p className="text-xs text-muted-foreground">
-                  Remote address (no credentials embedded)
+                  Sign-in stores a session in this app's private storage. No password or key value is
+                  shown in the UI.
                 </p>
-                <code className="mt-1 block break-all text-sm tabular" data-testid="remote-url">
-                  {tailnetUrl}
-                </code>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    size="touch"
-                    variant="glass"
-                    className="rounded-xl active:scale-[0.98]"
-                    onClick={() => {
-                      void copyRemoteUrl(tailnetUrl).then((ok) => {
-                        if (!mountedRef.current) return;
-                        setRemoteCopied(ok);
-                        if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-                        copyTimer.current = window.setTimeout(() => {
-                          if (mountedRef.current) setRemoteCopied(false);
-                        }, 2000);
-                      });
-                    }}
-                  >
-                    <Copy className="size-4" aria-hidden />
-                    <span>{remoteCopied ? "Copied" : "Copy URL"}</span>
-                  </Button>
-                  <a
-                    href={tailnetUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-glass-border px-3 text-sm transition-colors hover:bg-accent/40"
-                  >
-                    <ExternalLink className="size-4" aria-hidden />
-                    <span>Open in browser</span>
-                  </a>
-                  <a
-                    href={`${safeTailnetUrl}/api/state`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-glass-border px-3 text-sm transition-colors hover:bg-accent/40"
-                  >
-                    <CheckCircle2 className="size-4" aria-hidden />
-                    <span>Test in browser</span>
-                  </a>
+              </div>
+            </Panel>
+          )}
+
+          {matchesSection("support report diagnostics") && (
+            <Panel>
+              <PanelTitle icon={FileDown}>Support report</PanelTitle>
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Save allowlisted diagnostics for one device. Credentials and key values are never
+                  included.
+                </p>
+                <div className="space-y-2">
+                  <Label htmlFor="support-device">Device ID</Label>
+                  <Input
+                    id="support-device"
+                    list="known-device-ids"
+                    value={supportDevice}
+                    onChange={(event) => setSupportDevice(event.target.value)}
+                    placeholder="Backend device ID"
+                    autoComplete="off"
+                    className="h-11 rounded-xl"
+                  />
                 </div>
-                <p className="mt-2 text-xs text-muted-foreground" role="status">
-                  "Open in browser" leaves this app by design; the built-in WebView stays on
-                  127.0.0.1.
-                </p>
+                <Button
+                  variant="glass"
+                  size="touch"
+                  className="rounded-xl active:scale-[0.98]"
+                  disabled={!supportDevice.trim() || supportAction.busy}
+                  onClick={() => void makeReport()}
+                >
+                  <FileDown className="size-4" aria-hidden />
+                  <span>Generate report</span>
+                </Button>
+                <StateNote action={supportAction} />
+                {reportText && <PreBlock text={reportText} />}
               </div>
-            ) : (
-              <p
-                className="mt-4 rounded-2xl border border-status-unknown/30 bg-status-unknown/8 p-3 text-sm"
-                role="status"
-              >
-                No tailnet address is exposed yet. Direct access is off — enable it below, then
-                reopen this panel. Keep Tailscale connected on this phone.
-              </p>
-            )}
+            </Panel>
+          )}
 
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="touch"
-                variant="glass"
-                className="rounded-xl active:scale-[0.98]"
-                onClick={() => nativeCall("PilotNative", "openDirectSettings")}
-              >
-                <Settings2 className="size-4" aria-hidden />
-                <span>Open direct-mode settings</span>
-              </Button>
-            </div>
-            {lanIp && (
-              <p className="mt-2 text-xs text-muted-foreground tabular">Local address: {lanIp}</p>
-            )}
+          {matchesSection("remote tailscale direct access vpn") && (
+            <Panel>
+              <PanelTitle icon={ShieldCheck}>Remote access</PanelTitle>
+              <div className="flex flex-wrap gap-1.5">
+                <Badge variant={tailnetUrl ? "ok" : "unknown"}>
+                  <Lock className="size-3" aria-hidden />{" "}
+                  {tailnetUrl ? "Tailnet address detected" : "Tailnet URL unavailable"}
+                </Badge>
+                <Badge variant={directOn ? "ok" : "unknown"}>
+                  <ShieldCheck className="size-3" aria-hidden /> Direct access{" "}
+                  {directOn ? "on" : "off"}
+                </Badge>
+                <Badge variant={haAvailable ? "ok" : "unknown"}>
+                  <Cloud className="size-3" aria-hidden /> HA ingress{" "}
+                  {haAvailable ? "available" : "not detected"}
+                </Badge>
+              </div>
 
-            <ol className="mt-4 list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-              <li>Install and sign in to Tailscale on this phone and on the remote device.</li>
-              <li>
-                Tap "Open direct-mode settings", enable direct access, set a username and password,
-                then Apply.
-              </li>
-              <li>Keep this phone on the devices' Wi-Fi and the app running.</li>
-              <li>
-                Copy the URL above and open it on the other tailnet device; sign in with those
-                credentials.
-              </li>
-              <li>Use "Test in browser" to confirm reachability.</li>
-            </ol>
-            <p className="mt-3 flex items-start gap-2 text-xs text-status-preview" role="note">
-              <Lock className="mt-px size-3.5 shrink-0" aria-hidden />
-              <span>
-                Remote UI access does not mean remote device control: the phone still needs to reach
-                the device LAN. For full remote control, use Home Assistant Supervisor ingress. Do not
-                expose port 8000 to the public internet.
-              </span>
-            </p>
-          </Panel>
-        )}
-
-        {matchesSection("preferences local first preferences") && (
-          <Panel>
-            <PanelTitle icon={MonitorSmartphone}>Local-first preferences</PanelTitle>
-            <div className="divide-y divide-border/60">
-              <ToggleRow
-                title="Prefer local network"
-                body="Talk to devices over your home network first, once connected."
-                checked={p.preferLocal}
-                onChange={(v) => setPrefs({ preferLocal: v })}
-              />
-              <ToggleRow
-                title="Allow cloud fallback"
-                body="Off by default. Cloud sign-in here only renews Haier local keys; it is not a device fallback."
-                checked={p.cloudFallback}
-                onChange={(v) => setPrefs({ cloudFallback: v })}
-              />
-              <ToggleRow
-                title="Confirm AC power changes"
-                body="Ask before every AC power command."
-                checked={p.confirmAcPower}
-                onChange={(v) => setPrefs({ confirmAcPower: v })}
-              />
-            </div>
-          </Panel>
-        )}
-
-        {matchesSection("safety permissions approval") && (
-          <Panel>
-            <PanelTitle icon={ShieldCheck}>Safety permissions</PanelTitle>
-            <div className="divide-y divide-border/60">
-              <ToggleRow
-                title="Approval for water motors, breakers & Geyser"
-                body="Required for any action — now and in future real integrations."
-                checked
-                locked
-              />
-              <ToggleRow
-                title="Manual is never overridden by Auto"
-                body="Auto-Pilot skips any AC set to Manual."
-                checked
-                locked
-              />
-              <ToggleRow
-                title="Compressor anti-short-cycle (3 min)"
-                body="Blocks AC restart within 3 minutes of stopping."
-                checked
-                locked
-              />
-              <ToggleRow
-                title="Hardware actuation"
-                body={
-                  connection.state === "live"
-                    ? "Enabled for verified devices. Unverified writes are refused by the backend."
-                    : "Held until a fresh verified local read succeeds."
-                }
-                checked={connection.state === "live"}
-                locked
-              />
-            </div>
-          </Panel>
-        )}
-
-        {matchesSection("capabilities device capabilities") && (
-          <Panel className="lg:col-span-2">
-            <PanelTitle icon={Cpu}>Device capabilities</PanelTitle>
-            {/* Phone: stacked cards. Tablet and up: the full capability table. */}
-            <ul className="space-y-2 sm:hidden">
-              {devices.map((device) => (
-                <li key={device.id} className="rounded-2xl border border-glass-border bg-muted/30 p-3">
-                  <div className="flex items-center gap-2">
-                    <DeviceGlyph device={device} size="sm" />
-                    <span className="min-w-0 flex-1 break-words text-sm font-medium">
-                      {device.name}
-                    </span>
-                    <ConnectionPill status={device.connection} />
+              {tailnetUrl ? (
+                <div className="mt-4 rounded-2xl border border-glass-border bg-muted/30 p-3">
+                  <p className="text-xs text-muted-foreground">
+                    Remote address (no credentials embedded)
+                  </p>
+                  <code className="mt-1 block break-all text-sm tabular" data-testid="remote-url">
+                    {tailnetUrl}
+                  </code>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="touch"
+                      variant="glass"
+                      className="rounded-xl active:scale-[0.98]"
+                      onClick={() => {
+                        void copyRemoteUrl(tailnetUrl).then((ok) => {
+                          if (!mountedRef.current) return;
+                          setRemoteCopied(ok);
+                          if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+                          copyTimer.current = window.setTimeout(() => {
+                            if (mountedRef.current) setRemoteCopied(false);
+                          }, 2000);
+                        });
+                      }}
+                    >
+                      <Copy className="size-4" aria-hidden />
+                      <span>{remoteCopied ? "Copied" : "Copy URL"}</span>
+                    </Button>
+                    <a
+                      href={tailnetUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-glass-border px-3 text-sm transition-colors hover:bg-accent/40"
+                    >
+                      <ExternalLink className="size-4" aria-hidden />
+                      <span>Open in browser</span>
+                    </a>
+                    <a
+                      href={`${safeTailnetUrl}/api/state`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-glass-border px-3 text-sm transition-colors hover:bg-accent/40"
+                    >
+                      <CheckCircle2 className="size-4" aria-hidden />
+                      <span>Test in browser</span>
+                    </a>
                   </div>
-                  <dl className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                    <div>
-                      <dt className="text-muted-foreground">Power / Modes</dt>
-                      <dd className="mt-0.5">
-                        {device.kind === "air_conditioner" ? (
-                          <span className="text-xs text-muted-foreground">
-                            {Object.entries(device.capabilities.modes)
-                              .filter(([, value]) => value === "supported")
-                              .map(([mode]) => mode)
-                              .join(", ")}
-                          </span>
-                        ) : (
-                          <CapabilityPill status={device.capabilities.power} />
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Eco · Sleep · Quiet</dt>
-                      <dd className="mt-0.5 flex flex-wrap gap-1">
-                        {device.kind === "air_conditioner" ? (
-                          <>
-                            <CapabilityPill status={device.capabilities.eco} />
-                            <CapabilityPill status={device.capabilities.nightSleep} />
-                            <CapabilityPill status={device.capabilities.quiet} />
-                          </>
-                        ) : (
-                          <span className="text-muted-foreground">n/a</span>
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Metering</dt>
-                      <dd className="mt-0.5">
-                        <CapabilityPill status={device.capabilities.energyMetering} />
-                      </dd>
-                    </div>
-                  </dl>
+                  <p className="mt-2 text-xs text-muted-foreground" role="status">
+                    "Open in browser" leaves this app by design; the built-in WebView stays on
+                    127.0.0.1.
+                  </p>
+                </div>
+              ) : (
+                <p
+                  className="mt-4 rounded-2xl border border-status-unknown/30 bg-status-unknown/8 p-3 text-sm"
+                  role="status"
+                >
+                  No tailnet address is exposed yet. Direct access is off — enable it below, then
+                  reopen this panel. Keep Tailscale connected on this phone.
+                </p>
+              )}
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="touch"
+                  variant="glass"
+                  className="rounded-xl active:scale-[0.98]"
+                  onClick={() => nativeCall("PilotNative", "openDirectSettings")}
+                >
+                  <Settings2 className="size-4" aria-hidden />
+                  <span>Open direct-mode settings</span>
+                </Button>
+              </div>
+              {lanIp && (
+                <p className="mt-2 text-xs text-muted-foreground tabular">Local address: {lanIp}</p>
+              )}
+
+              <ol className="mt-4 list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+                <li>Install and sign in to Tailscale on this phone and on the remote device.</li>
+                <li>
+                  Tap "Open direct-mode settings", enable direct access, set a username and password,
+                  then Apply.
                 </li>
-              ))}
-            </ul>
-            <div className="-mx-2 hidden overflow-x-auto sm:block">
-              <table className="w-full min-w-[560px] text-left text-sm">
-                <thead className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                  <tr>
-                    <th className="px-2 py-2 font-medium">Device</th>
-                    <th className="px-2 py-2 font-medium">Connection</th>
-                    <th className="px-2 py-2 font-medium">Power / Modes</th>
-                    <th className="px-2 py-2 font-medium">Eco · Sleep · Quiet</th>
-                    <th className="px-2 py-2 font-medium">Metering</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {devices.map((device) => (
-                    <tr key={device.id}>
-                      <td className="px-2 py-2.5">
-                        <span className="flex items-center gap-2">
-                          <DeviceGlyph device={device} size="sm" />
-                          <span className="font-medium">{device.name}</span>
-                        </span>
-                      </td>
-                      <td className="px-2 py-2.5">
-                        <ConnectionPill status={device.connection} />
-                      </td>
-                      <td className="px-2 py-2.5">
-                        {device.kind === "air_conditioner" ? (
-                          <span className="text-xs text-muted-foreground">
-                            {Object.entries(device.capabilities.modes)
-                              .filter(([, value]) => value === "supported")
-                              .map(([mode]) => mode)
-                              .join(", ")}
-                          </span>
-                        ) : (
-                          <CapabilityPill status={device.capabilities.power} />
-                        )}
-                      </td>
-                      <td className="px-2 py-2.5">
-                        {device.kind === "air_conditioner" ? (
-                          <span className="flex flex-wrap gap-1">
-                            <CapabilityPill status={device.capabilities.eco} />
-                            <CapabilityPill status={device.capabilities.nightSleep} />
-                            <CapabilityPill status={device.capabilities.quiet} />
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">n/a</span>
-                        )}
-                      </td>
-                      <td className="px-2 py-2.5">
-                        <CapabilityPill status={device.capabilities.energyMetering} />
-                      </td>
+                <li>Keep this phone on the devices' Wi-Fi and the app running.</li>
+                <li>
+                  Copy the URL above and open it on the other tailnet device; sign in with those
+                  credentials.
+                </li>
+                <li>Use "Test in browser" to confirm reachability.</li>
+              </ol>
+              <p className="mt-3 flex items-start gap-2 text-xs text-status-preview" role="note">
+                <Lock className="mt-px size-3.5 shrink-0" aria-hidden />
+                <span>
+                  Remote UI access does not mean remote device control: the phone still needs to reach
+                  the device LAN. For full remote control, use Home Assistant Supervisor ingress. Do not
+                  expose port 8000 to the public internet.
+                </span>
+              </p>
+            </Panel>
+          )}
+
+          {matchesSection("preferences local first preferences") && (
+            <Panel>
+              <PanelTitle icon={MonitorSmartphone}>Local-first preferences</PanelTitle>
+              <div className="divide-y divide-border/60">
+                <ToggleRow
+                  title="Prefer local network"
+                  body="Talk to devices over your home network first, once connected."
+                  checked={p.preferLocal}
+                  onChange={(v) => setPrefs({ preferLocal: v })}
+                />
+                <ToggleRow
+                  title="Allow cloud fallback"
+                  body="Off by default. Cloud sign-in here only renews Haier local keys; it is not a device fallback."
+                  checked={p.cloudFallback}
+                  onChange={(v) => setPrefs({ cloudFallback: v })}
+                />
+                <ToggleRow
+                  title="Confirm AC power changes"
+                  body="Ask before every AC power command."
+                  checked={p.confirmAcPower}
+                  onChange={(v) => setPrefs({ confirmAcPower: v })}
+                />
+              </div>
+            </Panel>
+          )}
+
+          {matchesSection("safety permissions approval") && (
+            <Panel>
+              <PanelTitle icon={ShieldCheck}>Safety permissions</PanelTitle>
+              <div className="divide-y divide-border/60">
+                <ToggleRow
+                  title="Approval for water motors, breakers & Geyser"
+                  body="Required for any action — now and in future real integrations."
+                  checked
+                  locked
+                />
+                <ToggleRow
+                  title="Manual is never overridden by Auto"
+                  body="Auto-Pilot skips any AC set to Manual."
+                  checked
+                  locked
+                />
+                <ToggleRow
+                  title="Compressor anti-short-cycle (3 min)"
+                  body="Blocks AC restart within 3 minutes of stopping."
+                  checked
+                  locked
+                />
+                <ToggleRow
+                  title="Hardware actuation"
+                  body={
+                    connection.state === "live"
+                      ? "Enabled for verified devices. Unverified writes are refused by the backend."
+                      : "Held until a fresh verified local read succeeds."
+                  }
+                  checked={connection.state === "live"}
+                  locked
+                />
+              </div>
+            </Panel>
+          )}
+
+          {matchesSection("capabilities device capabilities") && (
+            <Panel className="lg:col-span-2">
+              <PanelTitle icon={Cpu}>Device capabilities</PanelTitle>
+              {/* Phone: stacked cards. Tablet and up: the full capability table. */}
+              <ul className="space-y-2 sm:hidden">
+                {devices.map((device) => (
+                  <li key={device.id} className="rounded-2xl border border-glass-border bg-muted/30 p-3">
+                    <div className="flex items-center gap-2">
+                      <DeviceGlyph device={device} size="sm" />
+                      <span className="min-w-0 flex-1 break-words text-sm font-medium">
+                        {device.name}
+                      </span>
+                      <ConnectionPill status={device.connection} />
+                    </div>
+                    <dl className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <dt className="text-muted-foreground">Power / Modes</dt>
+                        <dd className="mt-0.5">
+                          {device.kind === "air_conditioner" ? (
+                            <span className="text-xs text-muted-foreground">
+                              {Object.entries(device.capabilities.modes)
+                                .filter(([, value]) => value === "supported")
+                                .map(([mode]) => mode)
+                                .join(", ")}
+                            </span>
+                          ) : (
+                            <CapabilityPill status={device.capabilities.power} />
+                          )}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Eco · Sleep · Quiet</dt>
+                        <dd className="mt-0.5 flex flex-wrap gap-1">
+                          {device.kind === "air_conditioner" ? (
+                            <>
+                              <CapabilityPill status={device.capabilities.eco} />
+                              <CapabilityPill status={device.capabilities.nightSleep} />
+                              <CapabilityPill status={device.capabilities.quiet} />
+                            </>
+                          ) : (
+                            <span className="text-muted-foreground">n/a</span>
+                          )}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Metering</dt>
+                        <dd className="mt-0.5">
+                          <CapabilityPill status={device.capabilities.energyMetering} />
+                        </dd>
+                      </div>
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+              <div className="-mx-2 hidden overflow-x-auto sm:block">
+                <table className="w-full min-w-[560px] text-left text-sm">
+                  <thead className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    <tr>
+                      <th className="px-2 py-2 font-medium">Device</th>
+                      <th className="px-2 py-2 font-medium">Connection</th>
+                      <th className="px-2 py-2 font-medium">Power / Modes</th>
+                      <th className="px-2 py-2 font-medium">Eco · Sleep · Quiet</th>
+                      <th className="px-2 py-2 font-medium">Metering</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground tabular">
-              Capability labels follow each model profile. Every capability is verified on the real
-              device before live use. {AC_DEVICES.length} ACs,{" "}
-              {DEVICES.length - AC_DEVICES.length} Smart Life devices.
-            </p>
-          </Panel>
-        )}
-
-        {matchesSection("privacy data") && (
-          <Panel>
-            <PanelTitle icon={UserLock}>Privacy</PanelTitle>
-            <ul className="space-y-2 text-sm text-muted-foreground">
-              <li>• No analytics or trackers in this UI.</li>
-              <li>• Display preferences and UI history stay in this browser.</li>
-              <li>• Tuya sessions, Haier keys and backups are stored by the Android app, not here.</li>
-              <li>• No key values or passwords are shown or logged by this screen.</li>
-            </ul>
-            <ConfirmButton
-              className="mt-4"
-              label="Clear all local data"
-              icon={Trash2}
-              variant="destructive"
-              title="Clear all local data?"
-              body="Removes saved preferences, schedules, chat and history from this browser. Android app storage is not affected."
-              onConfirm={() => {
-                localStorage.removeItem("smartpilot:v1");
-                window.location.reload();
-              }}
-            />
-          </Panel>
-        )}
-
-        {matchesSection("local state ui reset demo") && (
-          <Panel>
-            <PanelTitle icon={RotateCcw}>Local UI state</PanelTitle>
-            <p className="text-sm text-muted-foreground">
-              Reset locally stored UI state, drafts and history. Your theme and language stay.
-            </p>
-            <ConfirmButton
-              className="mt-4"
-              label="Reset local UI state"
-              icon={RotateCcw}
-              title="Reset local UI state?"
-              body="Local drafts, chat and history return to their defaults. No device is contacted."
-              onConfirm={resetDemo}
-            />
-          </Panel>
-        )}
-
-        {matchesSection("about version repository") && (
-          <Panel className="lg:col-span-2">
-            <PanelTitle icon={Info}>About</PanelTitle>
-            <dl className="grid gap-3 text-sm sm:grid-cols-3">
-              <div>
-                <dt className="text-xs text-muted-foreground">App</dt>
-                <dd className="font-medium">Smart Pilot · Titanium Control</dd>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {devices.map((device) => (
+                      <tr key={device.id}>
+                        <td className="px-2 py-2.5">
+                          <span className="flex items-center gap-2">
+                            <DeviceGlyph device={device} size="sm" />
+                            <span className="font-medium">{device.name}</span>
+                          </span>
+                        </td>
+                        <td className="px-2 py-2.5">
+                          <ConnectionPill status={device.connection} />
+                        </td>
+                        <td className="px-2 py-2.5">
+                          {device.kind === "air_conditioner" ? (
+                            <span className="text-xs text-muted-foreground">
+                              {Object.entries(device.capabilities.modes)
+                                .filter(([, value]) => value === "supported")
+                                .map(([mode]) => mode)
+                                .join(", ")}
+                            </span>
+                          ) : (
+                            <CapabilityPill status={device.capabilities.power} />
+                          )}
+                        </td>
+                        <td className="px-2 py-2.5">
+                          {device.kind === "air_conditioner" ? (
+                            <span className="flex flex-wrap gap-1">
+                              <CapabilityPill status={device.capabilities.eco} />
+                              <CapabilityPill status={device.capabilities.nightSleep} />
+                              <CapabilityPill status={device.capabilities.quiet} />
+                            </span>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">n/a</span>
+                          )}
+                        </td>
+                        <td className="px-2 py-2.5">
+                          <CapabilityPill status={device.capabilities.energyMetering} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">UI version</dt>
-                <dd className="font-medium tabular">{APP_VERSION}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Mode</dt>
-                <dd className="font-medium">Live local WebView — uses this app's backend</dd>
-              </div>
-            </dl>
-            <p className="mt-4 text-xs text-muted-foreground">
-              This WebView is served by the same Android app and uses its existing backend.
-              Integration guide: docs/INTEGRATION.md.
-            </p>
-            <Button
-              asChild
-              variant="glass"
-              size="touch"
-              className="mt-3 rounded-xl active:scale-[0.98]"
-            >
-              <a href={REPO} target="_blank" rel="noreferrer">
-                <span>Android repository</span>
-                <ExternalLink className="size-4" aria-hidden />
-              </a>
-            </Button>
-          </Panel>
+              <p className="mt-3 text-xs text-muted-foreground tabular">
+                Capability labels follow each model profile. Every capability is verified on the real
+                device before live use. {AC_DEVICES.length} ACs,{" "}
+                {DEVICES.length - AC_DEVICES.length} Smart Life devices.
+              </p>
+            </Panel>
+          )}
+
+          {matchesSection("privacy data") && (
+            <Panel>
+              <PanelTitle icon={UserLock}>Privacy</PanelTitle>
+              <ul className="space-y-2 text-sm text-muted-foreground">
+                <li>• No analytics or trackers in this UI.</li>
+                <li>• Display preferences and UI history stay in this browser.</li>
+                <li>• Tuya sessions, Haier keys and backups are stored by the Android app, not here.</li>
+                <li>• No key values or passwords are shown or logged by this screen.</li>
+              </ul>
+              <ConfirmButton
+                className="mt-4"
+                label="Clear all local data"
+                icon={Trash2}
+                variant="destructive"
+                title="Clear all local data?"
+                body="Removes saved preferences, schedules, chat and history from this browser. Android app storage is not affected."
+                onConfirm={() => {
+                  localStorage.removeItem("smartpilot:v1");
+                  window.location.reload();
+                }}
+              />
+            </Panel>
+          )}
+
+          {matchesSection("local state ui reset demo") && (
+            <Panel>
+              <PanelTitle icon={RotateCcw}>Local UI state</PanelTitle>
+              <p className="text-sm text-muted-foreground">
+                Reset locally stored UI state, drafts and history. Your theme and language stay.
+              </p>
+              <ConfirmButton
+                className="mt-4"
+                label="Reset local UI state"
+                icon={RotateCcw}
+                title="Reset local UI state?"
+                body="Local drafts, chat and history return to their defaults. No device is contacted."
+                onConfirm={resetDemo}
+              />
+            </Panel>
+          )}
+
+          {matchesSection("about version repository") && (
+            <Panel className="lg:col-span-2">
+              <PanelTitle icon={Info}>About</PanelTitle>
+              <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                <div>
+                  <dt className="text-xs text-muted-foreground">App</dt>
+                  <dd className="font-medium">Smart Pilot · Titanium Control</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">UI version</dt>
+                  <dd className="font-medium tabular">{APP_VERSION}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Mode</dt>
+                  <dd className="font-medium">Live local WebView — uses this app's backend</dd>
+                </div>
+              </dl>
+              <p className="mt-4 text-xs text-muted-foreground">
+                This WebView is served by the same Android app and uses its existing backend.
+                Integration guide: docs/INTEGRATION.md.
+              </p>
+              <Button
+                asChild
+                variant="glass"
+                size="touch"
+                className="mt-3 rounded-xl active:scale-[0.98]"
+              >
+                <a href={REPO} target="_blank" rel="noreferrer">
+                  <span>Android repository</span>
+                  <ExternalLink className="size-4" aria-hidden />
+                </a>
+              </Button>
+            </Panel>
+          )}
+
+          </>
         )}
 
         {AC_DEVICES.map((acDevice) => (

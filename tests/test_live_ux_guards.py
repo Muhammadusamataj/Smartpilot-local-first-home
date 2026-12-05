@@ -23,7 +23,7 @@ def read(name: str) -> str:
 
 
 def test_command_controls_are_not_gated_on_background_refresh():
-    for name in ("devices.tsx", "DeviceSheet.tsx", "AcControl.tsx"):
+    for name in ("devices.tsx", "DeviceControls.tsx", "DeviceSheet.tsx", "AcControl.tsx"):
         source = read(name)
         for match in re.finditer(r"disabled=\{([^}]*)\}", source):
             condition = match.group(1)
@@ -31,20 +31,23 @@ def test_command_controls_are_not_gated_on_background_refresh():
                 # Only the refresh buttons themselves may be disabled while refreshing.
                 window = source[match.end(): match.end() + 400]
                 assert "refresh" in window.lower() or "reloadAll" in window, (name, condition)
-    card = read("devices.tsx").split("function CardPowerToggle", 1)[1].split("\nfunction ", 1)[0]
+    card = read("DeviceControls.tsx").split("function CardPowerToggle", 1)[1].split("\nexport function ", 1)[0]
     assert 'connection.state === "refreshing"' not in card
 
 
-def test_commands_wait_for_an_inflight_sweep_and_read_back_after():
+def test_commands_go_out_at_once_and_read_back_only_that_device():
     store = read("store.tsx")
-    assert "const afterSweep = useCallback(" in store
-    assert "await refreshInFlight.current;" in store
-    for call in ("liveAdapter.sendCommand(", "liveAdapter.sendDp(",
-                 "liveAdapter.setAcControlMode(", "liveAdapter.resumeAuto("):
-        before = store.split(call, 1)[0][-200:]
-        assert "await afterSweep();" in before, call
-    assert store.count("if (result.delivered) await readBack();") == 4
-    assert "if (result.delivered) await refreshDevices();" not in store
+    # No command is held behind a background sweep (that made taps feel slow).
+    assert not re.search(r"await afterSweep\(\);\s+const result", store)
+    assert store.count("if (result.delivered) void readBack(deviceId);") == 4
+    assert "if (result.delivered) await readBack" not in store
+    assert "liveAdapter.readOne(deviceId)" in store
+    adapter = read("local-backend-adapter.ts")
+    assert "async readOne(deviceId: string)" in adapter
+    # Every command POST stamps the device so a racing sweep read is dropped.
+    assert adapter.count("this._commandAt.set(") == 4
+    assert adapter.count("postJson(`") == 4
+    assert "job.superseded = true;" in adapter
 
 
 def test_reading_age_marks_stale_readings_without_colour_only():
@@ -52,7 +55,7 @@ def test_reading_age_marks_stale_readings_without_colour_only():
     assert "export function ReadingAge(" in prim
     assert "export const STALE_AFTER_MS = 3 * 60_000;" in prim
     assert 't("ago_stale")' in prim and "AlertTriangle" in prim
-    for name in ("devices.tsx", "index.tsx", "DeviceSheet.tsx"):
+    for name in ("DeviceControls.tsx", "devices.tsx", "index.tsx", "DeviceSheet.tsx"):
         assert "<ReadingAge value=" in read(name), name
     i18n = read("i18n.ts")
     assert i18n.count("ago_stale:") == 2 and i18n.count("ago_min:") == 2
@@ -75,7 +78,7 @@ def test_outage_banner_explains_all_devices_down():
 def test_two_tap_window_counts_down_and_keeps_4_5_seconds():
     prim = read("primitives.tsx")
     assert "export function useCountdown(" in prim
-    devices = read("devices.tsx")
+    devices = read("DeviceControls.tsx")
     assert "const ARM_WINDOW_MS = 4500;" in devices
     assert "Confirm · ${secondsLeft}s" in devices
     sheet = read("DeviceSheet.tsx")
@@ -92,10 +95,11 @@ def test_devices_subtitle_counts_real_devices():
 
 
 def test_compact_list_keeps_guarded_toggle_and_full_sheet():
-    devices = read("devices.tsx")
-    row = devices.split("function CompactDeviceRow", 1)[1].split("\nfunction ", 1)[0]
+    row = read("DeviceControls.tsx").split("function CompactDeviceRow", 1)[1]
     assert "<CardPowerToggle device={device} />" in row
     assert "onOpen" in row and "min-h-11" in row
+    devices = read("devices.tsx")
+    assert 'import { CardPowerToggle, CompactDeviceRow } from "@/components/sp/DeviceControls";' in devices
     assert 'aria-pressed={layout === mode}' in devices
 
 
@@ -112,3 +116,32 @@ def test_status_widget_is_read_only_and_bounded():
     assert "DEADLINE_MS = 30_000" in code and "setReadTimeout(TIMEOUT_MS)" in code
     # ON/OFF only from a fresh "ok" status read.
     assert '"ok".equals(status.optString("status"))' in code
+
+
+def test_overview_has_direct_switches_first():
+    home = read("index.tsx")
+    assert '{ id: "device-groups", label: "Device switches", visible: true' in home
+    assert home.index('id: "device-groups"') < home.index('id: "ac-cards"')
+    assert "<CompactDeviceRow key={d.id} device={d} onOpen={() => setSelectedId(d.id)} />" in home
+    assert "<DeviceSheet device={selected}" in home
+    # The switch reports the verified state, never an assumed one.
+    controls = read("DeviceControls.tsx")
+    assert 'role="switch"' in controls
+    assert 'device.power.known ? (isOn ? "ON" : "OFF") : "—"' in controls
+    assert 'disabled={busy || device.connection !== "online"}' in controls
+
+
+def test_rarely_used_settings_are_folded_not_removed():
+    settings = read("settings.tsx")
+    assert "Advanced settings" in settings
+    assert "(advancedOpen || !!sectionFilter) && (" in settings
+    for section in ("Backup &amp; restore", "Security &amp; sign-in", "Remote access",
+                    "Support report", "Device capabilities", "Safety permissions", "About"):
+        assert section in settings, section
+    assert "<Plus /> Add device" in read("devices.tsx")  # moved into Manage, still reachable
+
+
+def test_real_devices_replace_placeholders_as_soon_as_catalogue_loads():
+    adapter = read("local-backend-adapter.ts")
+    assert "onCatalogue?.(" in adapter
+    assert "power: { known: false }" in adapter.split("onCatalogue?.(", 1)[1][:200]
