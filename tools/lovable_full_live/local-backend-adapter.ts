@@ -468,6 +468,12 @@ export class LocalBackendAdapter implements DeviceAdapter {
 
   /** Wait before the single read-only retry; tests shorten it. */
   retryDelayMs = READ_RETRY_DELAY_MS;
+  /**
+   * Time of the last verified read per device in this app session. A failed
+   * read keeps showing *when the device last really answered* (marked stale
+   * by the UI) instead of dropping to "unknown"; it never claims a new read.
+   */
+  private _lastVerified = new Map<string, Reported<string>>();
 
   /** One bounded, read-only status read. Returns fresh points or null. */
   private async _readLocal(job: LocalReadJob): Promise<LiveDpPoint[] | null> {
@@ -479,7 +485,11 @@ export class LocalBackendAdapter implements DeviceAdapter {
         return null;
       }
       job.error = null;
-      device.lastSeen = reportedString(status["read_at"] ?? row["checked_at"]);
+      // This read *is* the verified fresh LAN read that "Online" means, so the
+      // card no longer waits a whole sweep for the backend catalogue flag.
+      device.connection = "online";
+      device.lastSeen = reportedString(status["read_at"] ?? row["last_ok"]);
+      if (device.lastSeen.known) this._lastVerified.set(id, device.lastSeen);
       const values = Array.isArray(status["values"])
         ? status["values"].map(record).filter((item): item is JsonRecord => item !== null)
         : [];
@@ -488,7 +498,7 @@ export class LocalBackendAdapter implements DeviceAdapter {
         const point = values.find((item) => text(item["dp"]) === dp);
         const onOff = point ? isOnish(point["value"]) : null;
         if (onOff !== null) {
-          device.power = reportedOnOff(onOff, status["read_at"] ?? row["checked_at"]);
+          device.power = reportedOnOff(onOff, status["read_at"] ?? row["last_ok"]);
         }
       }
       return mergePoints(pointsOf(row), values);
@@ -645,7 +655,10 @@ export class LocalBackendAdapter implements DeviceAdapter {
         requiresApproval: true,
         connection:
           row["verified"] === true ? "online" : row["lan_known"] === true ? "disconnected" : "offline",
-        lastSeen: reportedString(row["checked_at"] ?? row["last_ok"] ?? row["last_read"]),
+        // "Last seen" means the last *successful* read. The backend's
+        // checked_at is updated on failed attempts too, so using it made an
+        // unreachable device look like it had just answered.
+        lastSeen: reportedString(row["last_ok"] ?? row["last_read"]),
         power: { known: false },
         capabilities: switchCapabilities(row),
       };
@@ -674,7 +687,16 @@ export class LocalBackendAdapter implements DeviceAdapter {
       await runLimited(failed, READ_CONCURRENCY, readJob);
     }
     for (const job of jobs) {
-      if (job.error !== null) errors.push(`${job.name}: ${job.error}`);
+      if (job.error === null) continue;
+      errors.push(`${job.name}: ${job.error}`);
+      const remembered = this._lastVerified.get(job.id);
+      if (remembered && !job.device.lastSeen.known) job.device.lastSeen = remembered;
+      // A read that failed twice in this sweep must not keep showing a cached
+      // "Online". "busy" only means a command holds the device right now, so
+      // it says nothing about reachability and keeps the catalogue state.
+      if (job.error !== "busy") {
+        job.device.connection = job.row["lan_known"] === true ? "disconnected" : "offline";
+      }
     }
     this._localPoints = nextPoints;
 

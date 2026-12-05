@@ -39,7 +39,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { AcSummaryCard } from "@/components/sp/AcControl";
-import { ConnectionPill, DeviceGlyph, Panel, PanelTitle } from "@/components/sp/primitives";
+import { ConnectionPill, DeviceGlyph, OutageBanner, Panel, PanelTitle, ReadingAge } from "@/components/sp/primitives";
 import {
   getEvents,
   getLocalDevices,
@@ -210,12 +210,21 @@ function Overview() {
     { name: "Terrace", devices: devices.filter((d) => d.location === "Terrace") },
     { name: t("room_not_set"), devices: devices.filter((d) => d.location === null) },
   ].filter((g) => g.devices.length > 0);
+  // A background sweep runs every 30 s; keep showing the last finished result
+  // instead of flashing "Checking" each time. "Checking" is only for the very
+  // first sweep, before anything is known.
+  const lastSettled = useRef<typeof connection | null>(null);
+  if (connection.state === "live" || connection.state === "degraded") lastSettled.current = connection;
+  const shown = lastSettled.current;
   const backendLabel =
-    connection.state === "live"
-      ? "Local backend verified"
-      : connection.state === "refreshing"
-        ? "Checking local backend"
-        : "Local backend unavailable";
+    shown === null
+      ? "Checking local backend"
+      : shown.state === "live"
+        ? "Local backend verified"
+        : shown.message.startsWith("Local backend unavailable")
+          ? "Local backend unavailable"
+          : // The backend answered; the devices did not (power cut, router…).
+            "Local backend running · no device answered";
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -574,9 +583,7 @@ function Overview() {
                       )}
                       aria-hidden
                     />
-                    {d.lastSeen.known
-                      ? new Date(d.lastSeen.value).toLocaleTimeString()
-                      : t("status_unknown")}
+                    <ReadingAge value={d.lastSeen} />
                   </span>
                 </li>
               ))}
@@ -664,24 +671,37 @@ function Overview() {
 
   return (
     <div className="space-y-6">
+      <OutageBanner />
       <Panel variant="hero" className="relative overflow-hidden animate-rise">
-        <div className="relative z-10 grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-center">
-          <div>
+        <div className="relative z-10 grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-center lg:gap-6">
+          <div className="lg:col-start-1">
             <p className="text-sm text-muted-foreground">{greet}</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
+            <h1 className="mt-0.5 text-xl font-semibold tracking-tight sm:text-3xl">
               Titanium Control
             </h1>
-            <div className="mt-4 rounded-2xl border border-glass-border bg-background/45 p-4">
-              <p className="mb-1 flex flex-wrap items-center gap-2 text-sm font-semibold">
-                <Sparkles className="size-4 text-primary" aria-hidden />
-                <span>{t("overview_summary_title")}</span>
-                <Badge variant="info">Live local</Badge>
-              </p>
-              <p className="text-sm text-muted-foreground">
-                Live status of your devices, rooms and local backend.
-              </p>
+          </div>
+          {/* Status first on phones: the answer to "is everything OK?" sits above the fold. */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid-cols-2 lg:gap-3">
+            <HealthTile
+              icon={Plug}
+              label={t("connection_health")}
+              value={t("connected_count", { n: connected, total: devices.length })}
+              tone={connected === devices.length && connected > 0 ? "ok" : connected > 0 ? "preview" : "unknown"}
+            />
+            <HealthTile
+              icon={Network}
+              label="Backend"
+              value={backendLabel}
+              tone={shown?.state === "live" ? "ok" : shown === null ? "unknown" : "preview"}
+            />
+            <HealthTile
+              icon={ShieldCheck}
+              label="Safety"
+              value="Approval-gated writes"
+              tone="ok"
+            />
             </div>
-            <div className="mt-4 flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 lg:col-start-1">
               <Button asChild variant="hero" size="touch" className="rounded-full">
                 <Link to="/assistant">
                   <Bot className="size-4" aria-hidden /> Ask Smart Pilot
@@ -812,27 +832,6 @@ function Overview() {
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <HealthTile
-              icon={Plug}
-              label={t("connection_health")}
-              value={t("connected_count", { n: connected, total: devices.length })}
-              tone={connection.state === "live" ? "ok" : "unknown"}
-            />
-            <HealthTile
-              icon={Network}
-              label="Backend"
-              value={backendLabel}
-              tone={connection.state === "live" ? "ok" : "unknown"}
-            />
-            <HealthTile
-              icon={ShieldCheck}
-              label="Safety"
-              value="Approval-gated writes"
-              tone="ok"
-            />
             </div>
         </div>
       </Panel>

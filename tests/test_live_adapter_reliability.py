@@ -45,8 +45,11 @@ const fail = (status, body) => ({ ok: false, status, json: async () => body });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const check = (cond, msg) => { if (!cond) { console.log("FAIL " + msg); process.exit(1); } };
 
-const rows = ["a", "b", "c", "d", "e"].map((id) => ({
-  id, name: "Dev " + id, verified: true, points: [{ dp: 1, code: "switch", type: "bool" }],
+// Catalogue claims: every device "verified" except g, so the tests can tell a
+// fresh-read Online apart from the cached backend flag.
+const rows = ["a", "b", "c", "d", "e", "f", "g"].map((id) => ({
+  id, name: "Dev " + id, verified: id !== "g", lan_known: true,
+  points: [{ dp: 1, code: "switch", type: "bool" }],
 }));
 
 // Scenario state.
@@ -65,6 +68,10 @@ const behaviour = {
     ? fail(502, { error: "unreachable", code: "unreachable", status: "unreachable" })
     : ok({ status: "ok", read_at: 2, values: [{ dp: 1, value: true }] })),
   e: async () => ok({ status: "ok", read_at: 1, values: [{ dp: 1, value: false }] }),
+  // f is held by a command both times: busy says nothing about reachability.
+  f: async () => fail(409, { error: "busy", code: "busy" }),
+  // g is not verified in the catalogue but answers a fresh read.
+  g: async () => ok({ status: "ok", read_at: 1, values: [{ dp: 1, value: true }] }),
 };
 
 globalThis.fetch = async (url, init = {}) => {
@@ -106,16 +113,33 @@ check(progress.includes("d"), "recovered device reported after retry");
 check(attempts.c === 2, "hung device retried exactly once, got " + attempts.c);
 check(attempts.d === 2, "failed device retried exactly once, got " + attempts.d);
 check(attempts.a === 1 && attempts.b === 1 && attempts.e === 1, "healthy devices read once");
-check(result.verifiedDevices === 4, "4 verified (a,b,d,e), got " + result.verifiedDevices);
-check(result.errors.length === 1 && /Dev c: read_timeout/.test(result.errors[0]),
-  "only the hung device is an error: " + JSON.stringify(result.errors));
-check(adapter.liveDevices.map((d) => d.id).join() === "a,b,c,d,e", "backend order kept");
+check(result.verifiedDevices === 5, "5 verified (a,b,d,e,g), got " + result.verifiedDevices);
+check(result.errors.length === 2 && /Dev c: read_timeout/.test(result.errors[0])
+  && /Dev f: busy/.test(result.errors[1]),
+  "only the hung and busy devices are errors: " + JSON.stringify(result.errors));
+check(adapter.liveDevices.map((d) => d.id).join() === "a,b,c,d,e,f,g", "backend order kept");
 const byId = Object.fromEntries(adapter.liveDevices.map((d) => [d.id, d]));
 check(byId.a.power.known && byId.a.power.value === "on", "a reads ON");
 check(byId.d.power.known && byId.d.power.value === "on", "d reads ON after retry");
 check(!byId.c.power.known, "hung device power stays unknown");
+// "Online" follows this sweep's fresh read, not the cached catalogue flag.
+check(byId.g.connection === "online", "fresh read makes an unverified-catalogue device Online");
+check(byId.c.connection === "disconnected", "failed read clears a cached Online, got " + byId.c.connection);
+check(byId.d.connection === "online", "recovered device is Online");
+check(byId.f.connection === "online", "busy keeps the catalogue state (verified)");
 check(calls.filter((c) => c.url.includes("/status?id=")).every((c) => c.signal),
   "every status read is bounded");
+
+// Second sweep: b stops answering. It keeps its last *verified* time (not a
+// new one), loses Online, and its power goes back to unknown.
+const bSeen = byId.b.lastSeen;
+check(bSeen.known, "b has a verified read time after sweep 1");
+behaviour.b = async () => fail(502, { error: "unreachable", code: "unreachable", status: "unreachable" });
+await adapter.refresh();
+const b2 = adapter.liveDevices.find((d) => d.id === "b");
+check(b2.connection === "disconnected", "b not Online after failed reads, got " + b2.connection);
+check(b2.lastSeen.known && b2.lastSeen.value === bSeen.value, "b keeps its last verified time");
+check(!b2.power.known, "b power unknown after failed reads");
 
 // A command is sent once, without a read timeout, and never retried.
 const before = calls.length;

@@ -45,6 +45,8 @@ import {
   ConnectionPill,
   DeviceGlyph,
   LiveNotice,
+  ReadingAge,
+  useCountdown,
 } from "./primitives";
 import { cn } from "@/lib/utils";
 
@@ -160,6 +162,7 @@ export function DeviceSheet({
   const [showRaw, setShowRaw] = useState(false);
 
   const armTimer = useRef<number | null>(null);
+  const secondsLeft = useCountdown(armed, 4500);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -294,11 +297,13 @@ export function DeviceSheet({
                   <span className="text-xs text-muted-foreground">{connection.message}</span>
                 </Row>
                 <Row label="Last seen">
-                  <span className="flex items-center gap-1 text-xs text-muted-foreground tabular">
-                    <Clock className="size-3.5" aria-hidden />
-                    {device.lastSeen.known
-                      ? new Date(device.lastSeen.value).toLocaleString()
-                      : t("status_unknown")}
+                  <span className="flex flex-col items-end gap-0.5 text-xs">
+                    <ReadingAge value={device.lastSeen} />
+                    {device.lastSeen.known ? (
+                      <span className="text-muted-foreground tabular">
+                        {new Date(device.lastSeen.value).toLocaleString()}
+                      </span>
+                    ) : null}
                   </span>
                 </Row>
                 <Row label={t("power")}>
@@ -342,7 +347,7 @@ export function DeviceSheet({
                       variant="glass"
                       size="touch"
                       data-critical={device.requiresApproval ? "true" : undefined}
-                      disabled={busy || connection.state === "refreshing"}
+                      disabled={busy}
                       aria-busy={busy}
                       className="active:scale-[0.98]"
                       onClick={() => request(device, "on")}
@@ -354,7 +359,7 @@ export function DeviceSheet({
                       variant="glass"
                       size="touch"
                       data-critical={device.requiresApproval ? "true" : undefined}
-                      disabled={busy || connection.state === "refreshing"}
+                      disabled={busy}
                       aria-busy={busy}
                       className="active:scale-[0.98]"
                       onClick={() => request(device, "off")}
@@ -473,7 +478,7 @@ export function DeviceSheet({
                                 point.value === "1"
                               }
                               data-critical={device.requiresApproval ? "true" : undefined}
-                              disabled={busy || connection.state === "refreshing"}
+                              disabled={busy}
                               aria-label={`Set ${point.code || point.dp}`}
                               onCheckedChange={(value) => void requestDp(device, point, value)}
                             />
@@ -497,7 +502,7 @@ export function DeviceSheet({
                                 size="touch"
                                 className="rounded-xl"
                                 data-critical={device.requiresApproval ? "true" : undefined}
-                                disabled={busy || connection.state === "refreshing"}
+                                disabled={busy}
                                 onClick={() => {
                                   if (isNum) {
                                     const parsed = Number(current);
@@ -511,7 +516,7 @@ export function DeviceSheet({
                                   }
                                 }}
                               >
-                                {isArmed ? "Confirm" : "Set"}
+                                {isArmed ? `Confirm · ${secondsLeft}s` : "Set"}
                               </Button>
                             </div>
                           )}
@@ -523,7 +528,7 @@ export function DeviceSheet({
                             )}
                             role="status"
                           >
-                            Tap again within 4.5s to send.
+                            Tap again within {secondsLeft}s to send.
                           </p>
                         )}
                       </div>

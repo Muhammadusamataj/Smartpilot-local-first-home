@@ -1146,7 +1146,7 @@ export function AcControlPanel({ device }: { device: AcDevice }) {
             className="mt-3.5 w-full"
             size="touch"
             variant={on ? "hero" : "glass"}
-            disabled={busy || connection.state === "refreshing" || device.connection !== "online" || (!on && waitMs > 0)}
+            disabled={busy || device.connection !== "online" || (!on && waitMs > 0)}
             aria-busy={busy}
             onClick={() => requestPower(on ? "off" : "on")}
             aria-pressed={on}

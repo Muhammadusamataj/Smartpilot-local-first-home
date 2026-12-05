@@ -43,7 +43,13 @@
     <string name="notification_error">Local server needs attention</string>
 
     <string name="widget_label">Smart Pilot status</string>
-    <string name="widget_description">Read-only count of verified local devices.</string>
+    <string name="widget_description">Read-only ON/OFF of each local device from a fresh read. Tap to open the app.</string>
+    <string name="widget_server_down">Local server not running. Tap to open Smart Pilot.</string>
+    <string name="widget_no_answer">no answer</string>
+    <string name="widget_online">online</string>
+    <string name="widget_no_devices">No devices saved yet.</string>
+    <string name="widget_outage">No device answered (power or Wi-Fi?)</string>
+    <string name="widget_footer">Updated %1$s · tap to open</string>
     <string name="widget_title">SMART PILOT · LOCAL STATUS</string>
     <string name="widget_status_initial">Checking local backend…</string>
 </resources>
