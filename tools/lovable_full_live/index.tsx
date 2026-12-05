@@ -667,49 +667,48 @@ function Overview() {
   return (
     <div className="space-y-6">
       <OutageBanner />
-      <Panel variant="hero" className="relative overflow-hidden animate-rise">
-        <div className="relative z-10 grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-center lg:gap-6">
-          <div className="lg:col-start-1">
-            <h1 className="text-lg font-semibold tracking-tight sm:text-2xl">
-              {greet}
-            </h1>
-          </div>
-          {/* Status first on phones: the answer to "is everything OK?" sits above the fold. */}
-          <div className="grid grid-cols-2 gap-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid-cols-2 lg:gap-3">
-            <HealthTile
-              icon={Plug}
-              label={t("connection_health")}
-              value={t("connected_count", { n: connected, total: devices.length })}
-              tone={connected === devices.length && connected > 0 ? "ok" : connected > 0 ? "preview" : "unknown"}
+      {/* One compact status line, so the device switches are on the first
+          screen even with a large system font. Status is text + dot. */}
+      <Panel pad="none" className="animate-rise">
+        <div className="flex items-center gap-2 px-4 py-2">
+          <h1 className="sr-only">{greet}</h1>
+          <p role="status" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-sm">
+            <span
+              className={cn(
+                "size-2.5 shrink-0 rounded-full",
+                connected === devices.length && connected > 0
+                  ? "bg-status-ok"
+                  : connected > 0
+                    ? "bg-status-preview"
+                    : "bg-status-unknown",
+              )}
+              aria-hidden
             />
-            <HealthTile
-              icon={Network}
-              label="Backend"
-              value={backendLabel}
-              tone={shown?.state === "live" ? "ok" : shown === null ? "unknown" : "preview"}
+            <span className="font-semibold tabular">
+              {t("connected_count", { n: connected, total: devices.length })}
+            </span>
+            <span className="min-w-0 text-xs text-muted-foreground">{backendLabel}</span>
+          </p>
+          <Button
+            variant="ghost"
+            size="icon-touch"
+            aria-label="Refresh status"
+            title="Refresh status"
+            disabled={connection.state === "refreshing" || usageRefreshing}
+            onClick={() => void refreshOverview()}
+          >
+            <Activity
+              className={cn(
+                "size-4",
+                (connection.state === "refreshing" || usageRefreshing) && "animate-spin",
+              )}
+              aria-hidden
             />
-            </div>
-          <div className="flex flex-wrap gap-2 lg:col-start-1">
-              <Button
-                variant="glass"
-                size="touch"
-                className="rounded-full"
-                disabled={connection.state === "refreshing" || usageRefreshing}
-                onClick={() => void refreshOverview()}
-              >
-                <Activity
-                  className={cn(
-                    "size-4",
-                    (connection.state === "refreshing" || usageRefreshing) && "animate-spin",
-                  )}
-                  aria-hidden
-                />
-                Refresh status
-              </Button>
+          </Button>
               <Dialog open={customizeOpen} onOpenChange={setCustomizeOpen}>
                 <DialogTrigger asChild>
-                  <Button variant="glass" size="touch" className="rounded-full">
-                    <SlidersHorizontal className="size-4" aria-hidden /> Customize
+                  <Button variant="ghost" size="icon-touch" aria-label="Customize Home" title="Customize Home">
+                    <SlidersHorizontal className="size-4" aria-hidden />
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="glass max-h-[85vh] overflow-y-auto sm:max-w-lg">
@@ -810,7 +809,6 @@ function Overview() {
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
-            </div>
         </div>
       </Panel>
 
