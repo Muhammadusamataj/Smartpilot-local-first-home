@@ -2091,3 +2091,19 @@ Evidence: `pytest -m "not ui"` 776 passed; guards 15/15; titanium 8/8; mocked ch
 (versionName + bundle `index-D9pf6gwV.js`) before `adb install -r`. Note: one earlier v1.38 build
 was killed under low memory without output; the stale v1.37 APK was reinstalled (harmless) —
 installs are now gated on the version/bundle check. Full UI suite not rerun on v1.38 yet.
+
+## 2026-12-06 — live breaker V/A/W, energy units, Tailscale remote (owner-approved)
+
+- `fd99472` read-only phase_a refresh for energy breakers (owner approved the protocol-level read
+  change). Phone check: FF 238.9 V 8.55 A 2014 W; GF 236.9 V 6.75 A 1514 W; Water Tank 231.7 V 0 A.
+- `84336f5` energy ledger (hour/day/week/month per device; meter = device counter ÷100, owner
+  confirmed vs Smart Life; plugs/ACs = measured W × time, gaps > 5 min not bridged), Energy page,
+  HA energy sensors, AC W/A carry (5 min, only while on).
+- `e5be342` direct port with password serves only the remote allowlist (owner approved);
+  Tailscale 100.64.0.0/10 hub addresses; forward_energy_total in kWh.
+- Tests: `pytest -m "not ui"` 800 passed. UI suite not rerun on these commits.
+- Published (owner approved) `tuya_local_key/` + `custom_components/mylocal_devices/` to
+  `MYlocal-devices-tuya` main as `dea40b3` (add-on 4.8, integration 1.0.4). Device IDs in the
+  critical allowlist were already public in this repo; no keys.
+- Pending: HA add-on update + integration update/reload by the owner; AUTH + port 8000 for the
+  phone over Tailscale; v1.39 APK; temp_value scale unconfirmed (left raw).
