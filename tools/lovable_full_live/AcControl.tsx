@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -85,7 +85,14 @@ import type {
   DeviceCommand,
   FanSpeed,
 } from "@/lib/smartpilot/types";
-import { CapabilityPill, ConnectionPill, DeviceGlyph, LiveNotice, Panel } from "./primitives";
+import {
+  CapabilityPill,
+  ConnectionPill,
+  DeviceGlyph,
+  LiveNotice,
+  Panel,
+  useCountdown,
+} from "./primitives";
 
 const MODE_META: Record<AcMode, { label: string; icon: LucideIcon; ambient: string }> = {
   cool: {
@@ -1435,6 +1442,9 @@ export function AcSummaryCard({ device }: { device: AcDevice }) {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ConnectionPill status={device.connection} />
+        <AcQuickPower device={device} />
+      </div>
+      <div className="-mt-2 flex justify-end">
         <Button asChild variant="ghost" size="sm">
           <Link to="/climate">
             {t("openClimate")} <ArrowRight />
@@ -1442,5 +1452,106 @@ export function AcSummaryCard({ device }: { device: AcDevice }) {
         </Button>
       </div>
     </Panel>
+  );
+}
+
+/**
+ * One-tap AC power for Overview, with the same rules as the Climate panel:
+ * verified-online only, compressor protection before switching back on,
+ * Auto mode paused for the configured window after a manual change, and the
+ * "confirm AC power" preference as a two-tap with countdown.
+ */
+function AcQuickPower({ device }: { device: AcDevice }) {
+  const { state, updateAc, sendDeviceCommand, log } = useSmartPilot();
+  const s = state.ac[device.id] as AcPreviewState;
+  const now = useNow(1000);
+  const [busy, setBusy] = useState(false);
+  const [armed, setArmed] = useState(false);
+  const timer = useRef<number | null>(null);
+  const secondsLeft = useCountdown(armed, 4500);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+  const known = device.power.known;
+  const on = known ? device.power.value === "on" : s.power === "on";
+  const target: "on" | "off" = on ? "off" : "on";
+  const waitMs = target === "on" && now > 0 ? compressorWaitMs(s, now) : 0;
+  const disabled = busy || device.connection !== "online" || waitMs > 0;
+
+  const fire = async () => {
+    setBusy(true);
+    try {
+      const result = await sendDeviceCommand(device.id, { type: "power", value: target });
+      if (!result.delivered) return;
+      const extra: Partial<AcPreviewState> = {};
+      if (s.controlMode === "auto") {
+        extra.overridePausedUntil = new Date(
+          Date.now() + state.prefs.overridePauseMin * 60_000,
+        ).toISOString();
+        log({
+          kind: "safety",
+          status: "warning",
+          title: `Manual override on ${device.name} — Auto paused ${state.prefs.overridePauseMin} min`,
+          deviceId: device.id,
+        });
+      }
+      updateAc(
+        device.id,
+        {
+          power: target,
+          ...(target === "off" ? { lastCompressorStopAt: new Date().toISOString() } : {}),
+          ...extra,
+        },
+        `${device.name}: power ${target}`,
+      );
+    } finally {
+      setBusy(false);
+      setArmed(false);
+    }
+  };
+
+  const onClick = () => {
+    if (disabled) return;
+    if (state.prefs.confirmAcPower && !armed) {
+      setArmed(true);
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setArmed(false), 4500);
+      return;
+    }
+    void fire();
+  };
+
+  const label = armed
+    ? `Confirm · ${secondsLeft}s`
+    : waitMs > 0
+      ? `Wait ${Math.ceil(waitMs / 1000)}s`
+      : on
+        ? "ON"
+        : "OFF";
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={`Turn ${target} ${device.name}`}
+      aria-busy={busy}
+      data-critical={state.prefs.confirmAcPower ? "true" : undefined}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "inline-flex min-h-11 min-w-[4.75rem] items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold tabular transition-all active:scale-[0.97] disabled:opacity-50",
+        armed
+          ? "border-warning/50 bg-warning/15 text-warning"
+          : on
+            ? "border-primary/60 bg-primary text-primary-foreground"
+            : "border-glass-border bg-accent/40 hover:bg-accent",
+      )}
+    >
+      {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Power className="size-3.5" aria-hidden />}
+      <span>{label}</span>
+    </button>
   );
 }

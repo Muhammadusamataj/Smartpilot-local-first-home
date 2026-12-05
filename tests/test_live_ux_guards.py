@@ -182,3 +182,14 @@ def test_climate_uses_live_ac_state_and_folds_rarely_used_options():
     assert 'devices.find((d) => d.id === fixed.id && d.kind === "air_conditioner")' in ac
     assert "const [moreOpen, setMoreOpen] = useState(false);" in ac
     assert "aria-expanded={moreOpen}" in ac and "{moreOpen && (" in ac
+
+
+def test_overview_ac_quick_power_keeps_climate_safety_rules():
+    ac = read("AcControl.tsx")
+    quick = ac.split("function AcQuickPower", 1)[1]
+    assert "<AcQuickPower device={device} />" in ac
+    assert 'device.connection !== "online"' in quick          # verified only
+    assert "compressorWaitMs(s, now)" in quick               # compressor protection
+    assert "overridePausedUntil" in quick                    # Auto paused after manual change
+    assert "state.prefs.confirmAcPower && !armed" in quick   # confirm preference honoured
+    assert "if (!result.delivered) return;" in quick         # state only after confirmed send
