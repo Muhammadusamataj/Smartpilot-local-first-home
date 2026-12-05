@@ -24,6 +24,7 @@ from .pure import (
     decode_base64_dp,
     is_bool_point,
     is_phase_code,
+    live_values,
     point_value,
 )
 
@@ -167,7 +168,8 @@ class MyLocalPhaseSensor(CoordinatorEntity, SensorEntity):
         point = self._point()
         if not device or not point:
             return None
-        return decode_base64_dp(point_value(device, point)).get(self._metric)
+        # Only a measured local report counts; never a cloud snapshot.
+        return decode_base64_dp(live_values(device).get(self._dp)).get(self._metric)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

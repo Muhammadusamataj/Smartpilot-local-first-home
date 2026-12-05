@@ -20,7 +20,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .api import ApiError, api_request
 from .const import CONF_ADDON_URL, DEFAULT_SCAN_INTERVAL, DOMAIN
-from .pure import merge_live_points, sanitize_diagnostics
+from .pure import carry_phase, merge_live_points, sanitize_diagnostics
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = ["switch", "sensor"]
@@ -43,6 +43,7 @@ class MyLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.base_url = base_url
         self.entry_data = entry_data
         self._diagnostics_cache: dict[str, tuple[float, dict]] = {}
+        self._phase_cache: dict[str, tuple[str, float]] = {}
 
     async def _async_update_data(self) -> dict[str, Any]:
         body = await api_request(
@@ -81,6 +82,8 @@ class MyLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 for point in values
                 if point.get("dp") is not None
             }
+            carry_phase(device["live_values"], self._phase_cache,
+                        str(device.get("id") or ""), time.monotonic())
             device["diagnostics"] = await self._async_diagnostics(device, failed)
         return {"devices": devices}
 

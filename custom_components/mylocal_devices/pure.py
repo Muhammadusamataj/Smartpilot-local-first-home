@@ -181,6 +181,26 @@ def live_values(device: dict) -> dict[str, object]:
     return values if isinstance(values, dict) else {}
 
 
+PHASE_CARRY_SECONDS = 120
+
+
+def carry_phase(live: dict, cache: dict, device_id: str, now: float,
+                window: float = PHASE_CARRY_SECONDS) -> None:
+    """Keep a *measured* packed phase report (DP 6) for a short window.
+
+    Energy breakers answer the add-on's phase refresh on most reads but not
+    every one. Without this, the decoded V/A/W sensors would blink to
+    unknown between reads. Older than `window`, nothing is carried.
+    """
+    value = live.get("6")
+    if is_base64_dp(value):
+        cache[device_id] = (value, now)
+        return
+    cached = cache.get(device_id)
+    if cached and now - cached[1] <= window:
+        live["6"] = cached[0]
+
+
 def point_value(device: dict, point: dict):
     dp = str(point.get("dp") or "")
     live = live_values(device)

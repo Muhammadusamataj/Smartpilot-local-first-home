@@ -135,3 +135,26 @@ def test_auto_download_never_installs_by_itself():
     assert "UpdateManager.prepare" in bridge
     assert "launchInstall" not in prepare
     assert "launchInstall" in manager.split("public static void install(", 1)[1]
+
+
+def test_carry_phase_keeps_a_measured_report_for_two_minutes_only():
+    cache = {}
+    live = {"6": "CToAPQYADpQ=", "1": 276860}
+    pure.carry_phase(live, cache, "ff", now=100.0)
+    assert cache["ff"] == ("CToAPQYADpQ=", 100.0)
+    later = {"1": 276861}
+    pure.carry_phase(later, cache, "ff", now=219.0)
+    assert later["6"] == "CToAPQYADpQ="          # within 120 s: carried
+    stale = {"1": 276862}
+    pure.carry_phase(stale, cache, "ff", now=221.0)
+    assert "6" not in stale                       # older: nothing shown
+    other = {"1": 5}
+    pure.carry_phase(other, cache, "gf", now=221.0)
+    assert "6" not in other                       # never borrowed across devices
+
+
+def test_phase_sensor_reads_only_live_values_never_cloud():
+    source = (Path(__file__).resolve().parents[1] / "custom_components/mylocal_devices/sensor.py").read_text(encoding="utf-8")
+    phase = source.split("class MyLocalPhaseSensor", 1)[1].split("class MyLocalDiagnosticsSensor", 1)[0]
+    assert "live_values(device).get(self._dp)" in phase
+    assert "point_value(" not in phase
