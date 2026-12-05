@@ -29,7 +29,11 @@ Deliver a premium, original UI/UX redesign of the existing Smart Pilot local-con
   `home`, `devices`, `autopilot`, `scenes`, `settings`.
 - Preserve `[data-view-panel]` visibility logic, `setView()`, all existing handlers, deep links, `data-jump-view`, drawers, bottom sheet, Home customization, tile ordering, Family Hub, backup/restore, update, security, diagnostics, remote access and advanced device configuration.
 - Preserve the two Haier AC slots and names: `pro` → `19HFAB T3 Pro`, `ff` → `FF Haier 19HFAB T3`.
-- Preserve critical-device two-tap confirmation, busy/pending/unconfirmed/failed states, and `data-critical="true"` semantics.
+- Preserve two-tap confirmation, busy/pending/unconfirmed/failed states, and `data-critical="true"` semantics.
+  By the owner's decision (2026-12-05) two-tap on the quick switch is a **per-device setting** (Device sheet →
+  "Two-tap confirm", `useTwoTap`, localStorage `smartpilot.twoTap.v1`). Defaults: on for water heaters and
+  motors/pumps, off for the rest. `data-critical="true"` marks exactly the switches that need the second tap.
+  Do not remove the setting or change the defaults without the owner's approval.
 - Keep mirrored files byte-identical where tests require it (`templates/local_control.html`, selected `static/js/**` and `static/css/**` files). Run mirror/source-sync tests after touching any locked file.
 - Keep all features reachable. No dead controls, no hidden-forever sections, no API changes.
 
