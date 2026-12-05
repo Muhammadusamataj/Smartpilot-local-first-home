@@ -121,8 +121,8 @@ const HOME_LAYOUT_KEY = "smartpilot:home-layout.v2";
 const DEFAULT_TILES: HomeTile[] = [
   { id: "device-groups", label: "Device switches", visible: true, favorite: false },
   { id: "ac-cards", label: "AC cards", visible: true, favorite: false },
+  { id: "usage", label: "Live readings", visible: true, favorite: false },
   { id: "scenes", label: "Quick scenes", visible: true, favorite: false },
-  { id: "usage", label: "Live readings", visible: false, favorite: false },
   { id: "safe-actions", label: "Suggested actions", visible: false, favorite: false },
   { id: "freshness", label: "Data freshness", visible: false, favorite: false },
   { id: "activity", label: "Recent events", visible: false, favorite: false },

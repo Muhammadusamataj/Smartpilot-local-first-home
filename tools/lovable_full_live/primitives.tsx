@@ -141,6 +141,8 @@ export function PreviewNotice({ className }: { className?: string }) {
 /** Honest live-control notice: a short context hint after the global banner. */
 export function LiveNotice({ className }: { className?: string }) {
   const { connection } = useSmartPilot();
+  // Only worth a line when it changes what you can do: commands are held.
+  if (connection.state === "live") return null;
   return (
     <p className={cn("flex items-start gap-2 text-xs text-muted-foreground", className)} role="note">
       <ShieldCheck className="mt-px size-3.5 shrink-0 text-primary" aria-hidden />

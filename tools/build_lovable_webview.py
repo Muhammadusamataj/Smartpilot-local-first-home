@@ -81,6 +81,17 @@ _STRING_PATCHES = {
             1,
         ),
         ("eyebrow={<PreviewBadge />}", "eyebrow={<LiveBadge />}", 1),
+        # Fixed explanatory text above the AC cards; the cards say what matters.
+        (
+            """      <p className="mb-6 flex items-start gap-2 rounded-2xl border border-glass-border bg-muted/30 p-3 text-xs text-muted-foreground">
+        <Info className="mt-px size-3.5 shrink-0 text-primary" aria-hidden />
+        Capabilities follow each model's profile and stay disabled until verified on the real unit.
+        The official HaiSmart app keeps working normally.
+      </p>
+""",
+            "",
+            1,
+        ),
     ],
     "routes/__root.tsx": [
         (

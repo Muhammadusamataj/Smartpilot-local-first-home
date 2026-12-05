@@ -116,7 +116,13 @@ def test_offline_builder_rewrites_ssr_shell_for_live_webview(tmp_path):
     )
     (tmp_path / "src/routes/climate.tsx").write_text(
         'import { PageHeader, PreviewBadge } from "@/components/sp/primitives";\n'
-        "eyebrow={<PreviewBadge />}\n",
+        "eyebrow={<PreviewBadge />}\n"
+        # Same note as the pinned Lovable source; the live build removes it.
+        '      <p className="mb-6 flex items-start gap-2 rounded-2xl border border-glass-border bg-muted/30 p-3 text-xs text-muted-foreground">\n'
+        '        <Info className="mt-px size-3.5 shrink-0 text-primary" aria-hidden />\n'
+        "        Capabilities follow each model's profile and stay disabled until verified on the real unit.\n"
+        "        The official HaiSmart app keeps working normally.\n"
+        "      </p>\n",
         encoding="utf-8",
     )
     (tmp_path / "src/routes/settings.tsx").write_text(
@@ -184,6 +190,7 @@ def test_offline_builder_rewrites_ssr_shell_for_live_webview(tmp_path):
     # second global banner.
     climate = (tmp_path / "src/routes/climate.tsx").read_text(encoding="utf-8")
     assert "LiveBadge" in climate and "PreviewBadge" not in climate
+    assert "Capabilities follow each model" not in climate
     settings = (tmp_path / "src/routes/settings.tsx").read_text(encoding="utf-8")
     assert "Planned primary adapter. Not configured in this prototype." not in settings
     assert "Unverified writes are refused by the backend." in settings

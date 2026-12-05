@@ -163,3 +163,22 @@ def test_two_tap_is_a_per_device_owner_choice_with_safe_defaults():
     assert "Two-tap confirm" in sheet and "onCheckedChange={(value) => setTwoTap(value === true)}" in sheet
     controls = read("DeviceControls.tsx")
     assert '"local-user-one-tap"' in controls and '"local-user-two-tap"' in controls
+
+
+def test_device_rows_show_only_measured_electrical_readings():
+    controls = read("DeviceControls.tsx")
+    assert "export function liveReadings(" in controls
+    assert '["cur_voltage", "cur_current", "cur_power"]' in controls
+    assert "decodePhaseDp(" in controls and "formatPointValue(" in controls
+    # Readings only from a verified-online device.
+    assert 'if (device.connection !== "online") return null;' in controls
+    assert "<DeviceReadings device={device} />" in controls
+    assert '{ id: "usage", label: "Live readings", visible: true' in read("index.tsx")
+
+
+def test_climate_uses_live_ac_state_and_folds_rarely_used_options():
+    ac = read("AcControl.tsx")
+    assert "export function AcControlPanel({ device: fixed }" in ac
+    assert 'devices.find((d) => d.id === fixed.id && d.kind === "air_conditioner")' in ac
+    assert "const [moreOpen, setMoreOpen] = useState(false);" in ac
+    assert "aria-expanded={moreOpen}" in ac and "{moreOpen && (" in ac

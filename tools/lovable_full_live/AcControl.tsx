@@ -28,6 +28,7 @@ import {
   Wind,
   Zap,
   type LucideIcon,
+  ChevronDown,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -817,7 +818,7 @@ export function HaierCloudPanel() {
   );
 }
 
-export function AcControlPanel({ device }: { device: AcDevice }) {
+export function AcControlPanel({ device: fixed }: { device: AcDevice }) {
   const {
     state,
     updateAc,
@@ -828,7 +829,14 @@ export function AcControlPanel({ device }: { device: AcDevice }) {
     setAcControlMode,
     resumeAuto,
     refreshDevices,
+    devices,
   } = useSmartPilot();
+  // The Climate route passes the fixed slot definition; connection, power and
+  // room temperature must come from the live, freshly read device.
+  const device =
+    (devices.find((d) => d.id === fixed.id && d.kind === "air_conditioner") as
+      | AcDevice
+      | undefined) ?? fixed;
   const s = state.ac[device.id] as AcPreviewState;
   const caps = device.capabilities;
   const now = useNow(1000);
@@ -836,6 +844,8 @@ export function AcControlPanel({ device }: { device: AcDevice }) {
 
   const [confirmPower, setConfirmPower] = useState<null | "on" | "off">(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  // Everyday use is power + temperature; mode, fan and features fold away.
+  const [moreOpen, setMoreOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [diagnosticBusy, setDiagnosticBusy] = useState<null | "read" | "pause">(null);
   const [diagnosticError, setDiagnosticError] = useState("");
@@ -1177,8 +1187,33 @@ export function AcControlPanel({ device }: { device: AcDevice }) {
           )}
         </div>
 
-        {/* Mode, Fan & Features */}
-        <div className={cn("space-y-5 transition-opacity duration-300", !on && "opacity-60")}>
+        {/* Mode, Fan & Features — folded by default to keep the card short */}
+        <div className="space-y-3">
+          <Button
+            type="button"
+            variant="glass"
+            size="touch"
+            className="h-auto min-h-12 w-full justify-between gap-3 rounded-2xl px-4 py-2.5 text-left"
+            aria-expanded={moreOpen}
+            aria-controls={`${device.id}-more`}
+            onClick={() => setMoreOpen((open) => !open)}
+          >
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">{t("mode")}, {t("fan")} &amp; features</span>
+              <span className="block whitespace-normal text-xs font-normal text-muted-foreground">
+                {MODE_META[s.mode].label} · {FAN_LABEL[s.fan]}
+              </span>
+            </span>
+            <ChevronDown
+              className={cn("size-4 shrink-0 transition-transform", moreOpen && "rotate-180")}
+              aria-hidden
+            />
+          </Button>
+        {moreOpen && (
+        <div
+          id={`${device.id}-more`}
+          className={cn("space-y-5 transition-opacity duration-300", !on && "opacity-60")}
+        >
           <OptionGrid
             label={t("mode")}
             options={["cool", "dry", "fan", "auto", "heat"] as AcMode[]}
@@ -1225,6 +1260,8 @@ export function AcControlPanel({ device }: { device: AcDevice }) {
               onChange={(v) => change({ quiet: v }, `Quiet ${v ? "on" : "off"}`)}
             />
           </div>
+        </div>
+        )}
         </div>
       </div>
 

@@ -16,6 +16,11 @@ import {
   useCountdown,
   useTwoTap,
 } from "@/components/sp/primitives";
+import {
+  decodePhaseDp,
+  formatPointValue,
+  type LiveDpPoint,
+} from "@/lib/smartpilot/local-backend-adapter";
 import { useSmartPilot } from "@/lib/smartpilot/store";
 import type { Device } from "@/lib/smartpilot/types";
 import { cn } from "@/lib/utils";
@@ -140,6 +145,7 @@ export function CompactDeviceRow({ device, onOpen }: { device: Device; onOpen: (
             <ConnectionPill status={device.connection} />
             <ReadingAge value={device.lastSeen} />
           </span>
+          <DeviceReadings device={device} />
         </span>
       </button>
       {device.kind === "air_conditioner" ? null : <CardPowerToggle device={device} />}
@@ -147,3 +153,46 @@ export function CompactDeviceRow({ device, onOpen }: { device: Device; onOpen: (
   );
 }
 
+
+/**
+ * Live electrical readings for one device, straight from its last fresh read:
+ * voltage / current / power from the documented `cur_*` DPs, or the decoded
+ * `phase_a` report. Nothing is estimated; a device that reports none of these
+ * shows nothing.
+ */
+export function liveReadings(points: LiveDpPoint[] | undefined): string[] {
+  if (!points?.length) return [];
+  const byCode = new Map(points.map((p) => [p.code.toLowerCase(), p]));
+  const out: string[] = [];
+  for (const code of ["cur_voltage", "cur_current", "cur_power"]) {
+    const point = byCode.get(code);
+    if (point && point.value !== undefined && point.value !== null && point.value !== "") {
+      out.push(formatPointValue(point));
+    }
+  }
+  if (out.length === 0) {
+    const phase = decodePhaseDp(byCode.get("phase_a")?.value);
+    if (phase) {
+      out.push(`${phase.voltage.toFixed(1)} V`, `${phase.current.toFixed(2)} A`,
+        `${Math.round(phase.power * 1000)} W`);
+    }
+  }
+  return out;
+}
+
+function DeviceReadings({ device }: { device: Device }) {
+  const { points } = useSmartPilot();
+  // Only a verified-online device shows readings; anything else is stale.
+  if (device.connection !== "online") return null;
+  const items = liveReadings(points[device.id]);
+  if (items.length === 0) return null;
+  return (
+    <span className="mt-1 flex flex-wrap gap-1 text-[11px] tabular text-muted-foreground" aria-label="Live readings">
+      {items.map((item) => (
+        <span key={item} className="rounded-md border border-glass-border bg-muted/40 px-1.5 py-0.5">
+          {item}
+        </span>
+      ))}
+    </span>
+  );
+}
