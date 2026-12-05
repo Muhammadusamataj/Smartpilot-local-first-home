@@ -353,20 +353,55 @@ function messageOf(body: unknown, fallback: string): string {
   return text(data["code"]) || text(data["message"]) || text(data["error"]) || fallback;
 }
 
-async function requestJson(url: string, init: RequestInit = {}): Promise<JsonRecord> {
-  const response = await fetch(url, {
-    cache: "no-store",
-    credentials: "same-origin",
-    ...init,
-  });
-  let body: unknown = null;
+/**
+ * Upper bound for one read-only request. A single hung status read used to
+ * stall the whole refresh (and, through the in-flight guard, every later
+ * refresh), so the UI kept showing an old snapshot. Reads give up instead.
+ * Commands never get this timeout: aborting a write cannot un-send it, so its
+ * outcome must stay "unconfirmed", never guessed.
+ */
+export const READ_TIMEOUT_MS = 8000;
+/** Parallel status reads; Android was verified stable at two. */
+export const READ_CONCURRENCY = 2;
+/** One quick read-only retry for a device whose read just failed. */
+export const READ_RETRY_DELAY_MS = 3000;
+
+async function requestJson(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 0,
+): Promise<JsonRecord> {
+  const controller = timeoutMs > 0 && typeof AbortController !== "undefined"
+    ? new AbortController()
+    : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
-    body = await response.json();
-  } catch {
-    // A non-JSON reply is still an error, never a device status claim.
+    const response = await fetch(url, {
+      cache: "no-store",
+      credentials: "same-origin",
+      ...init,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    let body: unknown = null;
+    try {
+      body = await response.json();
+    } catch {
+      // A non-JSON reply is still an error, never a device status claim.
+    }
+    if (controller?.signal.aborted) throw new Error("read_timeout");
+    if (!response.ok) throw new Error(messageOf(body, `http_${response.status}`));
+    return record(body) ?? {};
+  } catch (error) {
+    if (controller?.signal.aborted) throw new Error("read_timeout");
+    throw error;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
-  if (!response.ok) throw new Error(messageOf(body, `http_${response.status}`));
-  return record(body) ?? {};
+}
+
+/** A read-only GET bounded by READ_TIMEOUT_MS. */
+function readJson(url: string): Promise<JsonRecord> {
+  return requestJson(url, {}, READ_TIMEOUT_MS);
 }
 
 function postJson(url: string, body: JsonRecord): Promise<JsonRecord> {
@@ -395,6 +430,31 @@ function delivered(reply: JsonRecord): CommandResult {
 }
 
 /** Live DeviceAdapter for the offline Smart Pilot WebView. */
+interface LocalReadJob {
+  id: string;
+  name: string;
+  row: JsonRecord;
+  device: SwitchDevice;
+  error: string | null;
+}
+
+/** Run `task` over `items` with at most `limit` in flight. */
+async function runLimited<T>(
+  items: T[],
+  limit: number,
+  task: (item: T) => Promise<void>,
+): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const item = items[next];
+      next += 1;
+      await task(item);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
 export class LocalBackendAdapter implements DeviceAdapter {
   readonly id = "local";
   readonly label = "Local LAN backend (live)";
@@ -405,6 +465,38 @@ export class LocalBackendAdapter implements DeviceAdapter {
   private _haierPauseUntil: Record<string, number> = {};
   private _localPoints: Record<string, LiveDpPoint[]> = {};
   private _liveDevices: Device[] = [];
+
+  /** Wait before the single read-only retry; tests shorten it. */
+  retryDelayMs = READ_RETRY_DELAY_MS;
+
+  /** One bounded, read-only status read. Returns fresh points or null. */
+  private async _readLocal(job: LocalReadJob): Promise<LiveDpPoint[] | null> {
+    const { id, row, device } = job;
+    try {
+      const status = await readJson(`${LOCAL}/status?id=${encodeURIComponent(id)}`);
+      if (status["status"] !== "ok") {
+        job.error = messageOf(status, "read_failed");
+        return null;
+      }
+      job.error = null;
+      device.lastSeen = reportedString(status["read_at"] ?? row["checked_at"]);
+      const values = Array.isArray(status["values"])
+        ? status["values"].map(record).filter((item): item is JsonRecord => item !== null)
+        : [];
+      const dp = switchDp(row);
+      if (dp) {
+        const point = values.find((item) => text(item["dp"]) === dp);
+        const onOff = point ? isOnish(point["value"]) : null;
+        if (onOff !== null) {
+          device.power = reportedOnOff(onOff, status["read_at"] ?? row["checked_at"]);
+        }
+      }
+      return mergePoints(pointsOf(row), values);
+    } catch (error) {
+      job.error = (error as Error).message;
+      return null;
+    }
+  }
 
   get isLive(): boolean {
     return this._isLive;
@@ -502,15 +594,23 @@ export class LocalBackendAdapter implements DeviceAdapter {
    * Refresh from the existing LAN backends. `/status` and `/haier/poll` are
    * read-only; no actuator is touched here. A device is online only when the
    * backend reports a verified fresh read.
+   *
+   * Tuya reads run READ_CONCURRENCY at a time, each bounded by
+   * READ_TIMEOUT_MS, so one slow or silent device no longer holds the others.
+   * `onDevice` is called as soon as each device has a fresh read, letting the
+   * UI update that card without waiting for the whole sweep. A device whose
+   * read failed gets one more read-only attempt after `retryDelayMs`.
    */
-  async refresh(): Promise<LiveRefreshResult> {
+  async refresh(
+    onDevice?: (device: Device, points: LiveDpPoint[]) => void,
+  ): Promise<LiveRefreshResult> {
     const errors: string[] = [];
     let verifiedDevices = 0;
     const at = new Date().toISOString();
 
     let localRows: JsonRecord[] = [];
     try {
-      const catalogue = await requestJson(`${LOCAL}/devices`);
+      const catalogue = await readJson(`${LOCAL}/devices`);
       if (Array.isArray(catalogue["devices"])) {
         localRows = catalogue["devices"].map(record).filter(
           (row): row is JsonRecord => row !== null,
@@ -524,6 +624,7 @@ export class LocalBackendAdapter implements DeviceAdapter {
     const nextPoints: Record<string, LiveDpPoint[]> = {};
     const nextDevices: Device[] = [];
     const seenIds = new Set<string>();
+    const jobs: LocalReadJob[] = [];
     for (const row of localRows) {
       const name = text(row["name"]);
       const id = text(row["id"]);
@@ -548,43 +649,38 @@ export class LocalBackendAdapter implements DeviceAdapter {
         power: { known: false },
         capabilities: switchCapabilities(row),
       };
+      // Card order stays the backend order, whatever order the reads finish in.
       nextDevices.push(device);
       // Commands are keyed by the backend id, exactly as the row reports it.
       this._localRows.set(id, row);
-      // Count only an actual fresh status read below; the catalogue flag alone
-      // is a cached claim and must not inflate the verified-device count.
-      try {
-        const status = await requestJson(`${LOCAL}/status?id=${encodeURIComponent(id)}`);
-        if (status["status"] !== "ok") {
-          errors.push(`${name}: ${messageOf(status, "read_failed")}`);
-          nextPoints[id] = mergePoints(pointsOf(row), []);
-          continue;
-        }
-        device.lastSeen = reportedString(status["read_at"] ?? row["checked_at"]);
-        verifiedDevices += 1;
-        this._isLive = true;
-        const values = Array.isArray(status["values"])
-          ? status["values"].map(record).filter((item): item is JsonRecord => item !== null)
-          : [];
-        nextPoints[id] = mergePoints(pointsOf(row), values);
-        const dp = switchDp(row);
-        if (dp) {
-          const point = values.find((item) => text(item["dp"]) === dp);
-          const onOff = point ? isOnish(point["value"]) : null;
-          if (onOff !== null) {
-            device.power = reportedOnOff(onOff, status["read_at"] ?? row["checked_at"]);
-          }
-        }
-      } catch (error) {
-        errors.push(`${name}: ${(error as Error).message}`);
-        nextPoints[id] = mergePoints(pointsOf(row), []);
-      }
+      nextPoints[id] = mergePoints(pointsOf(row), []);
+      jobs.push({ id, name, row, device, error: null });
+    }
+
+    // Count only an actual fresh status read; the catalogue flag alone is a
+    // cached claim and must not inflate the verified-device count.
+    const readJob = async (job: LocalReadJob): Promise<void> => {
+      const points = await this._readLocal(job);
+      if (points === null) return;
+      nextPoints[job.id] = points;
+      verifiedDevices += 1;
+      this._isLive = true;
+      onDevice?.(cloneDevice(job.device), points);
+    };
+    await runLimited(jobs, READ_CONCURRENCY, readJob);
+    const failed = jobs.filter((job) => job.error !== null);
+    if (failed.length > 0) {
+      await new Promise((resolve) => setTimeout(resolve, this.retryDelayMs));
+      await runLimited(failed, READ_CONCURRENCY, readJob);
+    }
+    for (const job of jobs) {
+      if (job.error !== null) errors.push(`${job.name}: ${job.error}`);
     }
     this._localPoints = nextPoints;
 
     let haierRows: JsonRecord[] = [];
     try {
-      const catalogue = await requestJson(`${HAIER}/devices`);
+      const catalogue = await readJson(`${HAIER}/devices`);
       if (Array.isArray(catalogue["devices"])) {
         haierRows = catalogue["devices"].map(record).filter(
           (row): row is JsonRecord => row !== null,
@@ -613,7 +709,12 @@ export class LocalBackendAdapter implements DeviceAdapter {
       let summary: JsonRecord | null = backendRow;
       let status: JsonRecord | null = null;
       try {
-        const polled = await postJson(`${HAIER}/poll`, { slot });
+        // Read-only poll, so it is bounded like any other read.
+        const polled = await requestJson(`${HAIER}/poll`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slot }),
+        }, READ_TIMEOUT_MS);
         if (polled["ok"] !== false) {
           status = record(polled["status"]);
           summary = record(polled["device"]) ?? summary;

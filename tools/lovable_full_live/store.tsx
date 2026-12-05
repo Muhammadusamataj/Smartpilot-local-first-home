@@ -369,7 +369,16 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
         }));
       }
       try {
-        const result = await liveAdapter.refresh();
+        // Show each card as soon as its own fresh read lands. Only cards that
+        // are already on screen are patched; the full list is still replaced
+        // from the backend catalogue when the sweep ends.
+        const result = await liveAdapter.refresh((device, devicePoints) => {
+          if (!mountedRef.current) return;
+          setDevices((current) =>
+            current.map((item) => (item.id === device.id ? ({ ...device } as Device) : item)),
+          );
+          setPoints((current) => ({ ...current, [device.id]: devicePoints }));
+        });
         if (!mountedRef.current) return;
 
         // After any refresh the catalogue is exactly what the backend reported.
@@ -525,7 +534,17 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
     if (!hydrated) return;
     void refreshDevices();
     const timer = window.setInterval(() => void refreshDevices(), 30000);
-    return () => window.clearInterval(timer);
+    // Coming back to the app (unlock, app switch) must not show a snapshot
+    // that is up to 30 s old: read again as soon as the page is visible.
+    // The in-flight guard in refreshDevices() prevents a duplicate sweep.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refreshDevices();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [hydrated, refreshDevices]);
 
   const previewAction: Ctx["previewAction"] = useCallback(
