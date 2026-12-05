@@ -2025,3 +2025,21 @@ Evidence (this machine):
   1230.51 s (was 2345.55 s before the record_shot fix; −48 %). The earlier flaky
   `test_homes_browse_controls_fit_without_selection_column[1440-light]` passed in this run.
 - Only open plan item remains device-side: TalkBack / Android Back on the Vivo handset (needs the user).
+
+## 2026-12-05 — v1.35 live-read reliability (user-authorized)
+
+Change (frontend overlay only, `852e67f`): read-only requests abort after 8 s; Tuya status reads run
+2 at a time with per-card progressive updates; one read-only retry after 3 s; immediate refresh on
+`visibilitychange`. Commands unchanged (no timeout, never retried).
+
+Evidence:
+
+- `python -m pytest -q -m "not ui"`: 761 passed, 14 skipped, 0 failed (incl. 2 new tests in
+  `tests/test_live_adapter_reliability.py`; the bun behavioural test fails on the old adapter).
+- `python -m pytest -q -m ui`: 416 passed, 0 failed (1096.55 s).
+- `node tests/test_pilot_home_layout.mjs`, `node tests/test_pilot_adapter.mjs`: PASS.
+- APK v1.35 (versionCode 36), pinned signer `bbe14afd…f00f`, installed on the user's Vivo with `install -r`.
+- Phone, during a mains power outage (all devices unpowered; each Tuya read = `unreachable` in 2.0 s):
+  v1.34 stayed on "Checking local backend" for 100 s+ and was still stuck minutes later;
+  v1.35 finishes each sweep in ~25 s and repeats every 30 s.
+- Not yet verified: time-to-all-online on v1.35 with devices powered (pending mains power).
