@@ -2021,3 +2021,7 @@ Evidence (this machine):
   alone (flaky, unrelated).
 - record_shot fix spot check: 6 passed; teardown 30 s → < 1 s.
 - A full UI re-run after the record_shot fix was stopped by the OS for low memory and **not** completed.
+- Follow-up after `613a98e`: `python -m pytest -q -p no:logging -m ui` — **416 passed, 0 failed** in
+  1230.51 s (was 2345.55 s before the record_shot fix; −48 %). The earlier flaky
+  `test_homes_browse_controls_fit_without_selection_column[1440-light]` passed in this run.
+- Only open plan item remains device-side: TalkBack / Android Back on the Vivo handset (needs the user).
