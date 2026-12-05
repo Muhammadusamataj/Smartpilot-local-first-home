@@ -6,6 +6,7 @@
   UPDATEDPS) and keeps the plain read if the device does not answer. No write path changed.
 - Smart Pilot UI v1.38: one-tap everyday switches, instant commands, simpler pages, live V/A/W on
   device rows, AC on/off from Overview, Climate shows the live AC state.
+- **Compare (once tag v4.8 is published)**: https://github.com/Muhammadusamataj/MYlocal-devices-tuya/compare/v4.7...v4.8
 
 ## 4.7
 - Smart Pilot v0.5 beta: compact Home with one summary tile per device, separate detailed Haier controls, and independent Manual/Auto selections.
