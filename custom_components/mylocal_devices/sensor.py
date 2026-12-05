@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.const import (
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
+    UnitOfEnergy,
     UnitOfPower,
 )
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -57,6 +58,16 @@ async def async_setup_entry(
                 continue
             entities.append(MyLocalSensor(coordinator, device, point, name))
         entities.append(MyLocalDiagnosticsSensor(coordinator, device))
+        # Unavailable until the add-on has counted units for this device.
+        for period in ENERGY_PERIODS:
+            entities.append(MyLocalEnergySensor(
+                coordinator, str(device.get("id") or ""),
+                str(device.get("name") or device.get("id") or "Device"), period,
+            ))
+    # Both Haier AC slots are counted by the add-on from the AC's own reports.
+    for slot, name in (("pro", "19HFAB T3 Pro"), ("ff", "FF Haier 19HFAB T3")):
+        for period in ENERGY_PERIODS:
+            entities.append(MyLocalEnergySensor(coordinator, "haier:" + slot, name, period))
     async_add_entities(entities)
 
 
@@ -215,3 +226,62 @@ class MyLocalDiagnosticsSensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return dict(self._facts())
+
+
+# "total" feeds the HA Energy dashboard (which builds hour/day/week/month
+# itself); the period sensors show the add-on's own rollups directly.
+ENERGY_PERIODS = {
+    "total": ("Energy", "total_kwh"),
+    "hour": ("Energy this hour", "hour_kwh"),
+    "today": ("Energy today", "today_kwh"),
+    "week": ("Energy this week", "week_kwh"),
+    "month": ("Energy this month", "month_kwh"),
+}
+
+
+class MyLocalEnergySensor(CoordinatorEntity, SensorEntity):
+    """Units (kWh) for one device from the add-on's measured energy ledger."""
+
+    _attr_has_entity_name = False
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+
+    def __init__(self, coordinator, device_id: str, device_name: str, period: str) -> None:
+        super().__init__(coordinator)
+        self._device_id = device_id
+        self._period = period
+        label, self._field = ENERGY_PERIODS[period]
+        self._attr_name = f"{device_name} {label}"
+        self._attr_unique_id = f"mylocal_devices_{device_id}_energy_{period}"
+        self._attr_suggested_display_precision = 2 if period == "total" else 3
+        if period == "total":
+            self._attr_state_class = SensorStateClass.TOTAL_INCREASING
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, device_id)},
+            name=device_name,
+            manufacturer="Haier (local)" if device_id.startswith("haier:") else "Tuya (local key)",
+        )
+
+    def _row(self) -> dict | None:
+        energy = (self.coordinator.data or {}).get("energy") or {}
+        for row in energy.get("devices") or []:
+            if isinstance(row, dict) and str(row.get("id")) == self._device_id:
+                return row
+        return None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._row() is not None
+
+    @property
+    def native_value(self):
+        value = (self._row() or {}).get(self._field)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return round(float(value), 4)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        row = self._row() or {}
+        return {"device_id": self._device_id, "method": row.get("method"),
+                "source": "Smart Pilot add-on energy ledger"}

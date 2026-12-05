@@ -121,6 +121,7 @@ export const deleteRule = (id: string) =>
   request<Json>(`/api/local/rules?id=${encodeURIComponent(id)}`, { method: "DELETE" });
 export const getEvents = (since = 0) => request<Json>(`/api/local/events?since=${since}`);
 export const getUsage = () => request<Json>("/api/local/usage");
+export const getEnergy = () => request<Json>("/api/local/energy");
 
 // --- Backup / restore / updates / support / auth ----------------------------
 export const BACKUP_URL = "/api/local/backup";

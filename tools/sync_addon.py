@@ -25,6 +25,7 @@ PY_FILES = [
     "device_cache.py",
     "device_preferences.py",
     "device_values.py",
+    "energy_ledger.py",
     "lan_scan.py",
     "local_control.py",
     "titanium_ui.py",

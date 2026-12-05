@@ -158,3 +158,20 @@ def test_phase_sensor_reads_only_live_values_never_cloud():
     phase = source.split("class MyLocalPhaseSensor", 1)[1].split("class MyLocalDiagnosticsSensor", 1)[0]
     assert "live_values(device).get(self._dp)" in phase
     assert "point_value(" not in phase
+
+
+def test_energy_sensors_feed_ha_energy_from_the_addon_ledger():
+    root = Path(__file__).resolve().parents[1] / "custom_components/mylocal_devices"
+    sensor = (root / "sensor.py").read_text(encoding="utf-8")
+    energy = sensor.split("class MyLocalEnergySensor", 1)[1]
+    # One lifetime "total increasing" sensor for the HA Energy dashboard...
+    assert '"total": ("Energy", "total_kwh")' in sensor
+    assert "SensorStateClass.TOTAL_INCREASING" in energy and 'if period == "total"' in energy
+    assert "UnitOfEnergy.KILO_WATT_HOUR" in energy and "SensorDeviceClass.ENERGY" in energy
+    # ...plus the add-on's own hour/day/week/month rollups.
+    for field in ("hour_kwh", "today_kwh", "week_kwh", "month_kwh"):
+        assert f'"{field}"' in sensor
+    assert '("pro", "19HFAB T3 Pro"), ("ff", "FF Haier 19HFAB T3")' in sensor
+    init = (root / "__init__.py").read_text(encoding="utf-8")
+    assert '"/api/local/energy"' in init
+    assert 'return {"devices": devices, "energy":' in init

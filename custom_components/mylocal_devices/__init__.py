@@ -85,7 +85,15 @@ class MyLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             carry_phase(device["live_values"], self._phase_cache,
                         str(device.get("id") or ""), time.monotonic())
             device["diagnostics"] = await self._async_diagnostics(device, failed)
-        return {"devices": devices}
+        # Units ledger kept by the add-on (24/7 on the home network).
+        try:
+            energy = await api_request(
+                self.hass, self.base_url, "/api/local/energy", entry_data=self.entry_data
+            )
+        except ApiError as error:
+            _LOGGER.debug("Energy summary unavailable: %s", error)
+            energy = (self.data or {}).get("energy") or {}
+        return {"devices": devices, "energy": energy if isinstance(energy, dict) else {}}
 
     async def _async_diagnostics(self, device: dict, failed: bool) -> dict:
         """Read-only failure facts, throttled and sanitised for the sensor."""

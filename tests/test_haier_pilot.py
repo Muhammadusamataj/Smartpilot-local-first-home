@@ -267,3 +267,21 @@ def test_fan_change_detects_external_override_and_pauses_auto(tmp_path, monkeypa
     h._auto_tick("pro", {"mode": "auto", "ip": "192.168.10.90", "pause_until": 0})
 
     assert h._load()["pro"]["pause_until"] > 1000.0
+
+
+def test_ac_electrical_report_is_remembered_only_while_on_and_recent():
+    import haier_control as hc
+    hc._power_seen.clear()
+    entry = {"device_id": "ff-ac", "ip": "10.0.0.5"}
+    first = hc._with_power(entry, {"power_on": True, "power_w": 990, "current_a": 4.5,
+                                    "frequency_hz": 42}, now=1000.0)
+    assert first["power_at"] == 1000.0
+    later = hc._with_power(entry, {"power_on": True}, now=1200.0)
+    assert later["power_w"] == 990 and later["current_a"] == 4.5 and later["power_at"] == 1000.0
+    too_old = hc._with_power(entry, {"power_on": True}, now=1301.0)
+    assert "power_w" not in too_old and "power_at" not in too_old
+    hc._with_power(entry, {"power_on": True, "power_w": 1200}, now=2000.0)
+    off = hc._with_power(entry, {"power_on": False}, now=2010.0)
+    assert "power_w" not in off  # an AC that is off never shows a carried load
+    other = hc._with_power({"device_id": "pro-ac"}, {"power_on": True}, now=2010.0)
+    assert "power_w" not in other  # never borrowed from another AC

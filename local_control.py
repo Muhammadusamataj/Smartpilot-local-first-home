@@ -25,6 +25,7 @@ from pathlib import Path
 from flask import Blueprint, Response, jsonify, redirect, render_template, request, url_for
 
 import device_cache
+import energy_ledger
 import device_values
 import lan_scan
 import pilot_extras
@@ -2242,6 +2243,60 @@ def local_usage_summary():
     return jsonify(pilot_extras.usage_summary())
 
 
+energy_ledger.configure(_SESSION_DIR)
+
+
+def _energy_tick(now: float | None = None) -> None:
+    """Fold one measured reading per device into the energy ledger.
+
+    Tuya devices: one read-only status read each (skipped while a command
+    holds the device). Haier ACs: no new LAN session (the AC allows one and
+    HA may hold it); only a status read taken in the last 2 minutes by the
+    app or Auto-Pilot is used, with the AC's own electrical report.
+    """
+    now = time.time() if now is None else now
+    for device in _devices():
+        device_id = str(device.get("id") or "")
+        if not device_id or not device.get("local_key"):
+            continue
+        with _busy_guard(device_id) as acquired:
+            if not acquired:
+                continue
+            try:
+                outcome = device_values.read(_context(device_id))
+            except Exception:
+                continue
+        if outcome.get("status") != "ok":
+            continue
+        dps = outcome.get("dps") or {}
+        meter = energy_ledger.meter_kwh(dps)
+        watts = None if meter is not None else energy_ledger.power_w(dps)
+        if meter is not None or watts is not None:
+            energy_ledger.record(device_id, str(device.get("name") or device_id),
+                                 now=now, meter=meter, watts=watts)
+    try:
+        import haier_control
+        for slot, name in haier_control.SLOTS.items():
+            cached = haier_control._cache.get(slot) or {}
+            data = cached.get("data") or {}
+            if not cached.get("verified") or now - float(cached.get("read_at") or 0) > 120:
+                continue
+            if data.get("power_on") is False:
+                watts = 0.0  # a verified "off" read: nothing drawn by the compressor
+            elif isinstance(data.get("power_w"), (int, float))                     and now - float(data.get("power_at") or 0) <= haier_control.POWER_CARRY_SECONDS:
+                watts = float(data["power_w"])
+            else:
+                continue
+            energy_ledger.record("haier:" + slot, name, now=now, watts=watts)
+    except Exception:
+        pass
+
+
+@bp.get("/api/local/energy")
+def local_energy_summary():
+    return jsonify(energy_ledger.summary(time.time()))
+
+
 @bp.get("/api/local/backup")
 def local_backup():
     try:
@@ -2278,7 +2333,8 @@ def _extras_loop():
         if _testing_mode():
             continue
         for name, task in (("rules", pilot_extras.evaluate_rules),
-                           ("usage", pilot_extras.record_usage)):
+                           ("usage", pilot_extras.record_usage),
+                           ("energy", _energy_tick)):
             try:
                 task()
             except Exception as error:

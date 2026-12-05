@@ -34,6 +34,7 @@ TIMEOUT = 12
 # deliberately absent: a family member can press buttons, not re-key the hub.
 ALLOWED = {
     ("GET", "/api/local/devices"),
+    ("GET", "/api/local/energy"),
     ("GET", "/api/local/preferences"),
     ("GET", "/api/local/scenes"),
     ("POST", "/api/local/scenes"),

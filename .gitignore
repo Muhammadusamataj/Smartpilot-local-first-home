@@ -93,3 +93,4 @@ local-usage.json
 UI_REVIEW_TEMP/
 **/static/pilot-next-staging/
 *_fix.txt
+local-energy.json

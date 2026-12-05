@@ -422,6 +422,8 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
               ...(live.fan ? { fan: live.fan as AcPreviewState["fan"] } : {}),
               ...(live.eco !== undefined ? { eco: live.eco } : {}),
               ...(live.sleep !== undefined ? { nightSleep: live.sleep } : {}),
+              // Measured electrical report (or nothing): never kept from an older sweep.
+              electric: live.electric,
               ...(mode ? { controlMode: mode } : {}),
               overridePausedUntil:
                 pause > Date.now() / 1000 ? new Date(pause * 1000).toISOString() : null,

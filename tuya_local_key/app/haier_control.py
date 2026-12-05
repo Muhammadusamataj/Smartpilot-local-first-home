@@ -403,7 +403,37 @@ def _set_field(raw: bytes, name: str, value: int) -> bytes:
     return bytes(data)
 
 
+# The AC sends its electrical report (watts, amps, compressor Hz) only now
+# and then, not with every status reply (about 1 in 8 polls on the test
+# unit). Remember the last measured report per AC and attach it, with its
+# own timestamp, while the AC stays on and the report is recent.
+POWER_KEYS = ("power_w", "current_a", "frequency_hz")
+POWER_CARRY_SECONDS = 300
+_power_seen: dict[str, dict] = {}
+
+
+def _with_power(entry: dict, data: dict, now: float | None = None) -> dict:
+    now = time.time() if now is None else now
+    key = str(entry.get("device_id") or entry.get("ip") or "")
+    if data.get("power_w") is not None:
+        _power_seen[key] = {k: data[k] for k in POWER_KEYS if data.get(k) is not None}
+        _power_seen[key]["at"] = now
+        data["power_at"] = now
+        return data
+    seen = _power_seen.get(key)
+    if seen and data.get("power_on") and now - seen["at"] <= POWER_CARRY_SECONDS:
+        for k in POWER_KEYS:
+            if k in seen:
+                data[k] = seen[k]
+        data["power_at"] = seen["at"]
+    return data
+
+
 def _read_device(entry: dict) -> dict:
+    return _with_power(entry, _read_device_raw(entry))
+
+
+def _read_device_raw(entry: dict) -> dict:
     # Prefer the vendored HA-free decoder: it recognises far more report layouts
     # and explains key rotation. It is READ-ONLY; writes still go through the
     # confirmed-classic allowlist below. Fall back if the library is unavailable

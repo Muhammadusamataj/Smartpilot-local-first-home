@@ -56,7 +56,7 @@ CRITICAL_DEVICE_IDS = frozenset({
 BACKUP_NAMES = (
     "session.json", "devices.cache", "cache.key", "lan.cache",
     "lan-profile.json", "local-preferences.json", "local-scenes.json",
-    "local-rules.json", "local-rule-state.json", "local-usage.json",
+    "local-rules.json", "local-rule-state.json", "local-usage.json", "local-energy.json",
     "haier-pilot.enc", "haier-pilot.key",
 )
 

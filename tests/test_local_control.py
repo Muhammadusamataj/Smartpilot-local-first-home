@@ -671,3 +671,57 @@ def test_auto_protocol_with_no_answer_stays_unresolved(local_app, monkeypatch):
 
     assert str(error.value) == "missing_protocol"
     assert local._results()["plug1"]["version"] == "auto"
+
+
+def test_energy_tick_records_meter_and_power_reads_and_serves_summary(local_app, monkeypatch):
+    app, local, *_ = local_app
+    import energy_ledger
+    devices = [
+        {"id": "ff", "name": "First Floor Breaker", "local_key": "k1"},
+        {"id": "geyser", "name": "Geyser", "local_key": "k2"},
+        {"id": "nokey", "name": "Cloud only"},
+    ]
+    reads = {
+        "ff": [{"1": 276840, "13": 1, "16": True}, {"1": 276860, "13": 1, "16": True}],
+        "geyser": [{"1": True, "18": 8000, "19": 18000, "20": 2300},
+                   {"1": True, "18": 8000, "19": 18000, "20": 2300}],
+    }
+    monkeypatch.setattr(local, "_devices", lambda: devices)
+    monkeypatch.setattr(local, "_context", lambda device_id: {"id": device_id})
+    calls = []
+
+    def fake_read(context):
+        calls.append(context["id"])
+        return {"status": "ok", "dps": reads[context["id"]].pop(0)}
+
+    monkeypatch.setattr(local.device_values, "read", fake_read)
+    import haier_control
+    monkeypatch.setattr(haier_control, "_cache", {})
+    local._energy_tick(now=1_800_000_000.0)
+    local._energy_tick(now=1_800_000_060.0)
+    assert calls == ["ff", "geyser", "ff", "geyser"]  # never the device without a key
+    summary = energy_ledger.summary(1_800_000_061.0)
+    rows = {row["id"]: row for row in summary["devices"]}
+    assert rows["ff"]["method"] == "meter" and rows["ff"]["today_kwh"] == pytest.approx(0.20)
+    assert rows["geyser"]["method"] == "power"
+    assert rows["geyser"]["today_kwh"] == pytest.approx(1800 * 60 / 3_600_000)
+    body = app.app.test_client().get("/api/local/energy").get_json()
+    assert {"devices", "totals", "hours", "days"} <= set(body)
+
+
+def test_energy_tick_uses_only_a_recent_ac_read_and_opens_no_ac_session(local_app, monkeypatch):
+    app, local, *_ = local_app
+    import energy_ledger
+    import haier_control
+    monkeypatch.setattr(local, "_devices", lambda: [])
+    monkeypatch.setattr(haier_control, "_read_device", lambda *a, **k: pytest.fail("no AC read"))
+    now = 1_800_000_000.0
+    monkeypatch.setattr(haier_control, "_cache", {
+        "ff": {"verified": True, "read_at": now - 30, "data": {"power_on": True, "power_w": 990, "power_at": now - 30}},
+        "pro": {"verified": True, "read_at": now - 600, "data": {"power_on": True, "power_w": 1500, "power_at": now - 600}},
+    })
+    local._energy_tick(now=now)
+    local._energy_tick(now=now + 60)
+    rows = {row["id"]: row for row in energy_ledger.summary(now + 61)["devices"]}
+    assert "haier:pro" not in rows  # stale read: not used
+    assert rows["haier:ff"]["today_kwh"] == pytest.approx(990 * 60 / 3_600_000)

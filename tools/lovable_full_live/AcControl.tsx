@@ -91,6 +91,7 @@ import {
   DeviceGlyph,
   LiveNotice,
   Panel,
+  ReadingAge,
   useCountdown,
 } from "./primitives";
 
@@ -1014,6 +1015,7 @@ export function AcControlPanel({ device: fixed }: { device: AcDevice }) {
             {device.model}
             {device.roomTemperature.known ? ` · ${device.roomTemperature.value}°C room` : ""}
           </p>
+          <AcElectric device={device} />
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <ConnectionPill status={device.connection} />
             <Badge variant={device.power.known ? "info" : "unknown"}>
@@ -1414,6 +1416,7 @@ export function AcSummaryCard({ device }: { device: AcDevice }) {
               ? `${device.roomTemperature.value}°C room`
               : t("room_not_set")}
           </p>
+          <AcElectric device={device} />
         </div>
         <Badge variant={s.controlMode === "auto" ? "info" : "outline"}>
           {s.controlMode === "auto" ? (
@@ -1553,5 +1556,27 @@ function AcQuickPower({ device }: { device: AcDevice }) {
       {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Power className="size-3.5" aria-hidden />}
       <span>{label}</span>
     </button>
+  );
+}
+
+/**
+ * The AC's own last electrical report (watts / amps) with its age. Shown only
+ * while the AC is verified online; the backend drops it when the AC is off or
+ * the report is older than 5 minutes.
+ */
+function AcElectric({ device }: { device: AcDevice }) {
+  const { state } = useSmartPilot();
+  const electric = (state.ac[device.id] as AcPreviewState & {
+    electric?: { powerW: number; currentA?: number; at: string };
+  })?.electric;
+  if (!electric || device.connection !== "online") return null;
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px] tabular text-muted-foreground" aria-label="AC electrical reading">
+      <span className="rounded-md border border-glass-border bg-muted/40 px-1.5 py-0.5">{electric.powerW} W</span>
+      {typeof electric.currentA === "number" && (
+        <span className="rounded-md border border-glass-border bg-muted/40 px-1.5 py-0.5">{electric.currentA} A</span>
+      )}
+      <ReadingAge value={{ known: true, value: electric.at, at: electric.at }} />
+    </span>
   );
 }
