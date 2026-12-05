@@ -204,6 +204,11 @@ def _load_coordinator_module(monkeypatch):
         raise api.ApiError("add-on unavailable")
 
     api.api_request = unavailable
+
+    async def resolve_base_url(hass, configured=""):
+        return configured
+
+    api.resolve_base_url = resolve_base_url
     const = types.ModuleType(package_name + ".const")
     const.CONF_ADDON_URL = "addon_url"
     const.DEFAULT_SCAN_INTERVAL = 20

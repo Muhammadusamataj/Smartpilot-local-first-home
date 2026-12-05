@@ -175,3 +175,20 @@ def test_energy_sensors_feed_ha_energy_from_the_addon_ledger():
     init = (root / "__init__.py").read_text(encoding="utf-8")
     assert '"/api/local/energy"' in init
     assert 'return {"devices": devices, "energy":' in init
+
+
+@pytest.mark.parametrize("url, internal", [
+    ("http://172.30.33.1:8000", True), ("http://172.30.33.0:8000", True),
+    ("http://172.30.32.5:8000", True), ("http://192.168.100.242:8000", False),
+    ("http://100.101.102.103:8000", False), ("http://addon.local:8000", False), ("", False),
+])
+def test_only_supervisor_internal_addresses_are_re_resolved(url, internal):
+    assert pure.is_supervisor_internal_url(url) is internal
+
+
+def test_setup_re_resolves_an_auto_detected_addon_address():
+    init = (Path(__file__).resolve().parents[1] / "custom_components/mylocal_devices/__init__.py").read_text(encoding="utf-8")
+    setup = init.split("async def async_setup_entry", 1)[1]
+    assert "is_supervisor_internal_url(base_url)" in setup
+    assert "await resolve_base_url(hass)" in setup
+    assert "async_update_entry" in setup
