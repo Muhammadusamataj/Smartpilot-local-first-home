@@ -655,6 +655,8 @@ def test_ingress_only_does_not_replace_configured_basic_auth(tmp_path, monkeypat
     allowed = client.get("/api/local/energy", auth=("admin", "secret"))
     assert allowed.status_code == 200 and "devices" in allowed.json
     assert client.get("/api/local/energy", auth=("admin", "wrong")).status_code == 401
+    # The HA integration's reachability diagnostics (no keys) are allowed too.
+    assert client.get("/api/local/diagnostics", auth=("admin", "secret")).status_code != 403
     assert client.get(
         "/api/state", headers={"X-Ingress-Path": "/api/hassio_ingress/abc"},
         environ_overrides={"REMOTE_ADDR": "172.30.32.2"},
