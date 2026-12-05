@@ -100,6 +100,9 @@ export function decodePhaseDp(value: unknown): DecodedPhase | null {
   };
 }
 
+/** How long a measured phase_a stays shown when a read omits it. */
+export const PHASE_CARRY_MS = 2 * 60_000;
+
 export const PHASE_READINGS = [
   { key: "voltage", label: "Voltage", unit: "V", digits: 1 },
   { key: "current", label: "Current", unit: "A", digits: 3 },
@@ -483,6 +486,12 @@ export class LocalBackendAdapter implements DeviceAdapter {
    * (the backend already serialises access per device).
    */
   private _commandAt = new Map<string, number>();
+  /**
+   * Energy breakers answer the phase_a refresh on most reads but not all.
+   * Keep the last *measured* phase_a for a short window so V/A/W do not
+   * blink out between reads; older than this, nothing is shown.
+   */
+  private _lastPhase = new Map<string, { value: unknown; at: number }>();
 
   /** One bounded, read-only status read. Returns fresh points or null. */
   private async _readLocal(job: LocalReadJob): Promise<LiveDpPoint[] | null> {
@@ -508,6 +517,15 @@ export class LocalBackendAdapter implements DeviceAdapter {
         const onOff = point ? isOnish(point["value"]) : null;
         if (onOff !== null) {
           device.power = reportedOnOff(onOff, status["read_at"] ?? row["last_ok"]);
+        }
+      }
+      const measured = values.find((item) => text(item["dp"]) === "6");
+      if (measured && typeof measured["value"] === "string" && measured["value"]) {
+        this._lastPhase.set(id, { value: measured["value"], at: Date.now() });
+      } else {
+        const last = this._lastPhase.get(id);
+        if (last && Date.now() - last.at <= PHASE_CARRY_MS) {
+          values.push({ dp: "6", code: "6", type: "string", value: last.value });
         }
       }
       return mergePoints(pointsOf(row), values);

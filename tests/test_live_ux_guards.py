@@ -193,3 +193,11 @@ def test_overview_ac_quick_power_keeps_climate_safety_rules():
     assert "overridePausedUntil" in quick                    # Auto paused after manual change
     assert "state.prefs.confirmAcPower && !armed" in quick   # confirm preference honoured
     assert "if (!result.delivered) return;" in quick         # state only after confirmed send
+
+
+def test_phase_readings_carry_only_a_recent_measurement():
+    adapter = read("local-backend-adapter.ts")
+    assert "export const PHASE_CARRY_MS = 2 * 60_000;" in adapter
+    block = adapter.split("const measured = values.find(", 1)[1][:700]
+    assert "Date.now() - last.at <= PHASE_CARRY_MS" in block
+    assert "this._lastPhase.set(id, { value: measured" in block
