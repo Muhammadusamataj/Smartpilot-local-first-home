@@ -103,7 +103,8 @@ _METER_DP = {
 }
 _PHASE_DP = {
     "6": ("phase_a", "", 0),
-    "1": ("forward_energy_total", "", 0),
+    # 0.01 kWh steps: 276860 = 2768.60 kWh, as the Smart Life app shows (owner-checked).
+    "1": ("forward_energy_total", "kWh", 2),
     "13": ("balance_energy", "", 0),
     "14": ("energy_charge", "", 0),
     "15": ("leakage_current", "", 0),

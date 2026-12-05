@@ -645,7 +645,16 @@ def test_ingress_only_does_not_replace_configured_basic_auth(tmp_path, monkeypat
     client = module.app.test_client()
 
     assert client.get("/api/state").status_code == 401
-    assert client.get("/api/state", auth=("admin", "secret")).status_code == 200
+    # Owner decision (2026-12-06): with a password, the direct port serves only
+    # the remote-control allowlist (phone app over Tailscale). Account, key,
+    # setup and backup endpoints stay HA-ingress-only.
+    assert client.get("/api/state", auth=("admin", "secret")).status_code == 403
+    assert client.get("/api/local/backup", auth=("admin", "secret")).status_code == 403
+    assert client.post("/api/login/start", json={"user_code": "x"},
+                       auth=("admin", "secret")).status_code == 403
+    allowed = client.get("/api/local/energy", auth=("admin", "secret"))
+    assert allowed.status_code == 200 and "devices" in allowed.json
+    assert client.get("/api/local/energy", auth=("admin", "wrong")).status_code == 401
     assert client.get(
         "/api/state", headers={"X-Ingress-Path": "/api/hassio_ingress/abc"},
         environ_overrides={"REMOTE_ADDR": "172.30.32.2"},

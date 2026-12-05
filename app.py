@@ -364,6 +364,11 @@ def _is_supervisor_ingress():
             and bool(request.headers.get("X-Ingress-Path")))
 
 
+def _remote_call_allowed(method: str, path: str) -> bool:
+    import family_hub
+    return (method.upper(), path) in family_hub.ALLOWED
+
+
 @app.before_request
 def _require_auth():
     # Read at request time so the Android app can switch its opt-in direct
@@ -384,6 +389,13 @@ def _require_auth():
         if not ok:
             return ("Authentication required.", 401,
                     {"WWW-Authenticate": 'Basic realm="Tuya Local Key"'})
+
+        # Home Assistant add-on: the published direct port (e.g. for the
+        # phone app over Tailscale) only serves the remote-control allowlist.
+        # Device keys, device setup, backup/restore and Haier login stay
+        # reachable through HA ingress alone, even with the password.
+        if INGRESS_ONLY and not _remote_call_allowed(request.method, request.path):
+            return ("Only remote-control calls are allowed on the direct port.", 403)
 
         # Basic Auth is attached automatically by browsers on cross-site requests.
         # Reject a foreign Origin on state-changing API calls (curl/mobile clients

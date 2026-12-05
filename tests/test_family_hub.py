@@ -141,3 +141,17 @@ def test_app_forwards_only_allowlisted_paths(isolated, monkeypatch):
     assert response.status_code == 200
     assert calls == []
     assert response.get_json()["mode"] == "client"
+
+
+def test_tailscale_address_of_the_ha_addon_is_accepted_but_not_other_cgnat_neighbours(isolated):
+    result = fh.configure("client", "http://100.101.102.103", USER, PASSWORD)
+    assert result["mode"] == "client" and fh.status()["hub_url"] == "http://100.101.102.103:8000"
+    fh.disconnect()
+    for address in ("http://100.63.255.255:8000", "http://100.128.0.1:8000"):
+        with pytest.raises(fh.FamilyError):
+            fh.configure("client", address, USER, PASSWORD)
+
+
+def test_energy_is_forwarded_to_the_hub(isolated):
+    fh.configure("client", HUB, USER, PASSWORD)
+    assert fh.should_proxy("GET", "/api/local/energy")

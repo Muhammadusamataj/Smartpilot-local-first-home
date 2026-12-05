@@ -128,7 +128,8 @@ const METER_DP: Record<string, DpDoc> = {
 };
 const PHASE_DP: Record<string, DpDoc> = {
   "6": { code: "phase_a" },
-  "1": { code: "forward_energy_total" },
+  // 0.01 kWh steps: 276860 = 2768.60 kWh, as the Smart Life app shows (owner-checked).
+  "1": { code: "forward_energy_total", unit: "kWh", scale: 2 },
   "13": { code: "balance_energy" },
   "14": { code: "energy_charge" },
   "15": { code: "leakage_current" },

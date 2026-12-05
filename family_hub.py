@@ -121,10 +121,12 @@ def _normalise_url(value: str) -> str:
     try:
         address = ipaddress.IPv4Address(parts.hostname)
     except ipaddress.AddressValueError:
-        raise FamilyError("Use the hub phone's numeric Wi-Fi address") from None
+        raise FamilyError("Use the hub's numeric address (Wi-Fi or Tailscale 100.x)") from None
+    # Private LAN ranges, plus Tailscale's 100.64.0.0/10 so the phone can reach
+    # the Home Assistant add-on (the always-home hub) from outside.
     if not any(address in ipaddress.ip_network(network) for network in (
-            "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
-        raise FamilyError("Only private LAN hub addresses are allowed")
+            "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")):
+        raise FamilyError("Only private LAN or Tailscale (100.x) hub addresses are allowed")
     netloc = parts.netloc
     if parts.port is None and ":" not in netloc:
         netloc += ":8000"
