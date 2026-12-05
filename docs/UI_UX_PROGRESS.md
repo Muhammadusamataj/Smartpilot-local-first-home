@@ -2068,3 +2068,26 @@ Evidence:
 
 Pending before release (user): visual check on the phone, widget on home screen, one real
 ON/OFF and one critical two-tap. TalkBack milestone skipped by user decision.
+
+## 2026-12-06 — v1.37 released; v1.38 on phone (unreleased)
+
+v1.37 (`f7e6ea6`, tag `v1.37`, released with owner approval): instant commands (no waiting for a
+sweep; single-device read-back; racing sweep reads dropped), Overview switches first, simpler
+Devices/Settings, per-device two-tap (owner decision, see AGENTS.md). APK SHA-256
+`74e16453…c050f447` matched the installed APK on the Vivo. Cold start → 5 switches ready: 8.6 s, 5.3 s.
+
+v1.38 (`c07b123`, `98e4524`):
+- Device rows show measured V/A/W (cur_* DPs or decoded phase_a) only while verified Online;
+  Live readings tile visible again. On the real devices only the Geyser reports V/A/W; breakers
+  and Water Tank report only energy counters, so they show none.
+- Fix: Climate rendered the fixed AC slot (always "Not connected"), so its power button was always
+  disabled. AcControlPanel now uses the live device. **Owner confirmed on the phone: AC on/off works.**
+- Overview AC cards: ON/OFF switch with the Climate rules (online only, compressor wait, Auto
+  pause, confirm preference).
+- Climate: mode/fan/features folded; fixed note removed.
+
+Evidence: `pytest -m "not ui"` 776 passed; guards 15/15; titanium 8/8; mocked checks 0 page errors,
+0 overflow; mocked AC two-tap → exactly 1 `/api/haier/command` POST. APK v1.38 (39) verified
+(versionName + bundle `index-D9pf6gwV.js`) before `adb install -r`. Note: one earlier v1.38 build
+was killed under low memory without output; the stale v1.37 APK was reinstalled (harmless) —
+installs are now gated on the version/bundle check. Full UI suite not rerun on v1.38 yet.
