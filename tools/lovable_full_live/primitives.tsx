@@ -414,3 +414,55 @@ export function useCountdown(armedToken: string | boolean | null, windowMs: numb
   }, [armedToken, active, windowMs]);
   return left;
 }
+
+// --- Per-device two-tap confirmation preference ---------------------------
+// The owner chooses, per device, whether the quick ON/OFF switch needs a
+// second tap. Default: on for heaters and motors/pumps (costly or unsafe if
+// switched by accident), off for the rest. Stored only on this phone. The
+// backend's own refusal of stale/unverified writes is unaffected.
+const TWO_TAP_KEY = "smartpilot.twoTap.v1";
+const TWO_TAP_EVENT = "smartpilot:twotap";
+
+export function defaultTwoTap(device: Device): boolean {
+  if (device.kind === "water_heater") return true;
+  return /motor|pump|bore/i.test(device.name);
+}
+
+function readTwoTap(): Record<string, boolean> {
+  try {
+    const raw = window.localStorage.getItem(TWO_TAP_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function useTwoTap(device: Device | null): [boolean, (on: boolean) => void] {
+  const [saved, setSaved] = useState<Record<string, boolean>>(() => readTwoTap());
+  useEffect(() => {
+    const sync = () => setSaved(readTwoTap());
+    window.addEventListener(TWO_TAP_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(TWO_TAP_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  const enabled =
+    !!device &&
+    device.requiresApproval &&
+    (typeof saved[device.id] === "boolean" ? saved[device.id] : defaultTwoTap(device));
+  const set = (on: boolean) => {
+    if (!device) return;
+    const next = { ...readTwoTap(), [device.id]: on };
+    try {
+      window.localStorage.setItem(TWO_TAP_KEY, JSON.stringify(next));
+    } catch {
+      // Private mode: the choice lasts for this session only.
+    }
+    setSaved(next);
+    window.dispatchEvent(new Event(TWO_TAP_EVENT));
+  };
+  return [enabled, set];
+}

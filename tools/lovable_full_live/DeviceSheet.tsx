@@ -47,6 +47,7 @@ import {
   LiveNotice,
   ReadingAge,
   useCountdown,
+  useTwoTap,
 } from "./primitives";
 import { cn } from "@/lib/utils";
 
@@ -163,6 +164,7 @@ export function DeviceSheet({
 
   const armTimer = useRef<number | null>(null);
   const secondsLeft = useCountdown(armed, 4500);
+  const [twoTap, setTwoTap] = useTwoTap(device);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -342,6 +344,23 @@ export function DeviceSheet({
               ) : (
                 <div className="space-y-3">
                   {device.requiresApproval && <ApprovalPill />}
+                  {device.requiresApproval && (
+                    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-2xl border border-glass-border bg-muted/30 px-3 py-2 text-sm">
+                      <span className="min-w-0">
+                        <span className="block font-medium">Two-tap confirm</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {twoTap
+                            ? "The quick switch asks for a second tap within 4.5 s."
+                            : "The quick switch acts on one tap."}
+                        </span>
+                      </span>
+                      <Switch
+                        checked={twoTap}
+                        onCheckedChange={(value) => setTwoTap(value === true)}
+                        aria-label={`Two-tap confirm for ${device.name}`}
+                      />
+                    </label>
+                  )}
                   <div className="grid grid-cols-2 gap-2">
                     <Button
                       variant="glass"

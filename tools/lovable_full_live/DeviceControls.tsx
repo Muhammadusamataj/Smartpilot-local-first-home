@@ -14,6 +14,7 @@ import {
   DeviceGlyph,
   ReadingAge,
   useCountdown,
+  useTwoTap,
 } from "@/components/sp/primitives";
 import { useSmartPilot } from "@/lib/smartpilot/store";
 import type { Device } from "@/lib/smartpilot/types";
@@ -29,6 +30,8 @@ export function CardPowerToggle({ device }: { device: Device }) {
   const [armed, setArmed] = useState(false);
   const timer = useRef<number | null>(null);
   const secondsLeft = useCountdown(armed, ARM_WINDOW_MS);
+  // Owner's per-device choice (Device sheet): two taps, or one.
+  const [twoTap] = useTwoTap(device);
 
   useEffect(
     () => () => {
@@ -47,7 +50,10 @@ export function CardPowerToggle({ device }: { device: Device }) {
         device.id,
         { type: "power", value: target },
         device.requiresApproval
-          ? { approvedBy: "local-user-two-tap", approvedAt: new Date().toISOString() }
+          ? {
+              approvedBy: twoTap ? "local-user-two-tap" : "local-user-one-tap",
+              approvedAt: new Date().toISOString(),
+            }
           : undefined,
       );
     } finally {
@@ -59,7 +65,7 @@ export function CardPowerToggle({ device }: { device: Device }) {
   const onClick = (event: React.MouseEvent) => {
     event.stopPropagation();
     if (busy || device.connection !== "online") return;
-    if (device.requiresApproval && !armed) {
+    if (twoTap && !armed) {
       setArmed(true);
       if (timer.current !== null) window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setArmed(false), ARM_WINDOW_MS);
@@ -88,7 +94,7 @@ export function CardPowerToggle({ device }: { device: Device }) {
       type="button"
       role="switch"
       aria-checked={device.power.known ? isOn : undefined}
-      data-critical={device.requiresApproval ? "true" : undefined}
+      data-critical={twoTap ? "true" : undefined}
       disabled={busy || device.connection !== "online"}
       aria-label={`${label} ${device.name}`}
       aria-busy={busy}

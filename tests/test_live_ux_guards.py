@@ -84,7 +84,9 @@ def test_two_tap_window_counts_down_and_keeps_4_5_seconds():
     sheet = read("DeviceSheet.tsx")
     assert "useCountdown(armed, 4500)" in sheet
     assert "Tap again within {secondsLeft}s to send." in sheet
-    assert 'data-critical={device.requiresApproval ? "true" : undefined}' in devices
+    # data-critical marks exactly the switches that need the second tap.
+    assert 'data-critical={twoTap ? "true" : undefined}' in devices
+    assert "if (twoTap && !armed) {" in devices
 
 
 def test_devices_subtitle_counts_real_devices():
@@ -145,3 +147,19 @@ def test_real_devices_replace_placeholders_as_soon_as_catalogue_loads():
     adapter = read("local-backend-adapter.ts")
     assert "onCatalogue?.(" in adapter
     assert "power: { known: false }" in adapter.split("onCatalogue?.(", 1)[1][:200]
+
+
+def test_two_tap_is_a_per_device_owner_choice_with_safe_defaults():
+    prim = read("primitives.tsx")
+    assert "export function useTwoTap(" in prim
+    assert 'const TWO_TAP_KEY = "smartpilot.twoTap.v1";' in prim
+    # Heaters and motors/pumps default to two taps; the rest to one.
+    assert 'if (device.kind === "water_heater") return true;' in prim
+    assert "return /motor|pump|bore/i.test(device.name);" in prim
+    # Only devices that need approval can ever be two-tap.
+    assert "device.requiresApproval &&" in prim.split("export function useTwoTap(", 1)[1]
+    sheet = read("DeviceSheet.tsx")
+    assert "const [twoTap, setTwoTap] = useTwoTap(device);" in sheet
+    assert "Two-tap confirm" in sheet and "onCheckedChange={(value) => setTwoTap(value === true)}" in sheet
+    controls = read("DeviceControls.tsx")
+    assert '"local-user-one-tap"' in controls and '"local-user-two-tap"' in controls
