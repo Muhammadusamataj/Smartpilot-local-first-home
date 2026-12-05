@@ -390,8 +390,9 @@ rejection. Keep the Python and desktop updater outside the Android beta change.
   416/416 local, 1174/1174 in CI, 60/60 mocked screenshots structurally valid.
   Latest: 96/96 mocked screenshots on the rebuilt bundle (2 themes × 6 widths × 8 routes),
   0 overflow, 0 page errors, 0 small fonts, 0 small targets, 0 command POSTs.
-- [ ] Validate TalkBack, touch navigation and Android Back on Vivo separately
-  (requires explicit on-device approval; installed version is v1.28, latest release v1.32).
+- [~] ~~Validate TalkBack, touch navigation and Android Back on Vivo separately~~
+  **Skipped by user decision (2026-12-05).** Not validated — do not claim TalkBack support.
+  Touch navigation and cold-start/resume were exercised on the Vivo during v1.35/v1.36 checks.
 - [x] Build, verify and publish a **stable** v1.21 release after all software gates
   pass. The installed updater rejects prereleases, so no prerelease is published.
   Release: https://github.com/Muhammadusamataj/Smartpilot-local-first-home/releases/tag/v1.21

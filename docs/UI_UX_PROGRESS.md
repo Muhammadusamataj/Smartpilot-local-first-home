@@ -2043,3 +2043,28 @@ Evidence:
   v1.34 stayed on "Checking local backend" for 100 s+ and was still stuck minutes later;
   v1.35 finishes each sweep in ~25 s and repeats every 30 s.
 - Not yet verified: time-to-all-online on v1.35 with devices powered (pending mains power).
+
+## 2026-12-05 — v1.36 honest-status UX + live widget (user-authorized, `e23b168`)
+
+Changes (overlay + widget only; no backend/protocol/command-safety change):
+- Online from this sweep's fresh read; twice-failed read clears Online (busy excepted); last-seen
+  = last successful read, kept per session.
+- Command controls no longer disabled during background refresh; commands await the in-flight
+  sweep, then read back (`afterSweep`/`readBack` in store.tsx).
+- ReadingAge (relative time, stale >3 min marked with text + icon), OutageBanner, two-tap
+  countdown (window unchanged 4.5 s), compact Overview hero, Cards/List toggle, labelled
+  Refresh/Reconnect, rooms hint, real device count.
+- Widget: per-device ON/OFF from fresh read-only GETs, 30 s budget, tap opens app.
+
+Evidence:
+- `python -m pytest -q -m "not ui"`: 768 passed, 14 skipped, 0 failed.
+- `python -m pytest -q -m ui`: 416 passed, 0 failed (1091.89 s).
+- `node tests/test_pilot_home_layout.mjs`, `node tests/test_pilot_adapter.mjs`: PASS.
+- Mocked Playwright (scratch harness reusing `UI_REVIEW_TEMP/check_pilot_next_live.py`):
+  normal/outage/stale × dark/light × 360/1280 → 0 page errors, 0 overflow, 0 sub-44 px targets
+  (list view), 0 command POSTs; outage banner only in outage; 5/5 stale Tuya cards marked.
+- APK v1.36 (37) built, signer `bbe14afd…f00f`; installed on Vivo; cold start → 7 of 7 at 10.1 s.
+- Real-phone read-only check: all 5 Tuya devices expose one boolean switch DP; app picks it.
+
+Pending before release (user): visual check on the phone, widget on home screen, one real
+ON/OFF and one critical two-tap. TalkBack milestone skipped by user decision.
