@@ -2107,3 +2107,25 @@ installs are now gated on the version/bundle check. Full UI suite not rerun on v
   critical allowlist were already public in this repo; no keys.
 - Pending: HA add-on update + integration update/reload by the owner; AUTH + port 8000 for the
   phone over Tailscale; v1.39 APK; temp_value scale unconfirmed (left raw).
+
+## 2026-12-06 (later) — HA add-on 4.9→4.15, integration 1.0.4 live, phone v1.41
+
+All owner-approved; published to `MYlocal-devices-tuya` main (last `601b9f0`) and this branch
+(last `97d9445`, then v1.41 `1ea0f88`).
+- Integration 1.0.4 installed in HA (`/config/custom_components`, backup of 1.0.3 at
+  `/config/mylocal_devices_backup_1.0.3`); re-resolves the add-on's internal URL after updates;
+  works with the add-on's password (owner entered credentials). HA shows live breaker V/A/W,
+  kWh counters and hour/today/week/month energy sensors.
+- 4.10: sidebar page showed 0 devices (absolute /api URLs under ingress) → relative.
+- 4.11/4.12: full-catalogue breakers listed prepayment_switch before switch → quick switch showed
+  OFF for loaded breakers and would have toggled DP 11; now uses the integration's ranking; Bore
+  Motor state from the live read (commands still refused for DPs missing from the catalogue).
+- 4.13: AC slot can be saved with IP + Device ID and no key; cloud renew (saved login) then fetched
+  both keys; HA add-on reads both ACs (Pro .19, FF .18).
+- 4.14/4.15: breaker phase refresh capped at 0.8 s and skipped in command confirmation reads.
+  Owner: "abb behtar h".
+- Phone: Family Hub client → `http://100.65.117.44:8000` (Tailscale); Connect-to-hub form fix;
+  remote panel no longer shows/copies the password.
+- Tests: `pytest -m "not ui"` 814 passed. UI suite not rerun on these commits.
+- Open: v1.42 APK with 4.15 backend; Bore Motor control in the HA add-on needs a fresh cloud
+  catalogue; owner advised to change the Direct-mode password that the old panel displayed.
