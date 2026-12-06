@@ -201,3 +201,33 @@ def test_store_refreshes_on_resume_and_updates_cards_progressively():
     assert "liveAdapter.refresh((device, devicePoints) =>" in store
     # The in-flight guard must stay, so resume never starts a second sweep.
     assert "if (refreshInFlight.current) return refreshInFlight.current;" in store
+
+
+SWITCH_HARNESS = r"""
+import { switchDp } from "./local-backend-adapter";
+const check = (cond, msg) => { if (!cond) { console.log("FAIL " + msg); process.exit(1); } };
+const row = (points) => ({ points });
+const b = (dp, code) => ({ dp, code, type: "Boolean" });
+// HA add-on catalogue of an energy breaker: prepayment switch comes first.
+check(switchDp(row([b("11", "prepayment_switch"), b("12", "clear_energy"), b("16", "switch")])) === "16",
+  "breaker uses its real switch, not prepayment_switch");
+check(switchDp(row([b("9", "child_lock"), b("1", "switch_1")])) === "1", "plug switch_1");
+check(switchDp(row([b("16", "switch_16")])) === "16", "phone catalogue switch_16");
+check(switchDp(row([b("11", "prepayment_switch"), b("12", "clear_energy")])) === null,
+  "no real switch: no ON/OFF control at all");
+check(switchDp(row([b("1", "1")])) === "1", "unnamed DP 1 stays the main switch");
+check(switchDp(row([b("1", "prepayment_switch")])) === null, "never a deprioritised DP 1");
+console.log("PASS");
+"""
+
+
+@pytest.mark.skipif(not BUN, reason="Bun is needed to run the TypeScript adapter")
+def test_main_switch_is_never_a_prepayment_or_reset_dp(tmp_path):
+    shutil.copy(ADAPTER, tmp_path / "local-backend-adapter.ts")
+    (tmp_path / "devices.ts").write_text(DEVICES_STUB, encoding="utf-8")
+    (tmp_path / "types.ts").write_text("export {};\n", encoding="utf-8")
+    (tmp_path / "harness.ts").write_text(SWITCH_HARNESS, encoding="utf-8")
+    run = subprocess.run([BUN, "run", str(tmp_path / "harness.ts")],
+                         cwd=tmp_path, capture_output=True, text=True, timeout=120)
+    output = (run.stdout + run.stderr).strip()
+    assert run.returncode == 0 and output.endswith("PASS"), output

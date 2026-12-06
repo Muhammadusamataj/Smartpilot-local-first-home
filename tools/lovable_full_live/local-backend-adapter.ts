@@ -278,17 +278,37 @@ function mergePoints(spec: JsonRecord[], values: JsonRecord[]): LiveDpPoint[] {
  * Only an explicitly boolean switch point may be written. Numeric meter DPs
  * such as `cur_power` are never treated as relays.
  */
-function switchDp(row: JsonRecord | null): string | null {
-  const points = pointsOf(row);
-  const named = points.find((point) => {
-    const code = text(point["code"]);
-    const type = text(point["type"]).toLowerCase();
-    return type.includes("bool") && /switch|relay|onoff|power/i.test(code);
-  });
-  if (named && text(named["dp"])) return text(named["dp"]);
-  const first = points.find(
-    (point) => text(point["dp"]) === "1" && text(point["type"]).toLowerCase().includes("bool"),
+// Same ranking as the HA integration (pure.main_score): the real main
+// switch wins; prepayment, energy-reset, child-lock and similar boolean DPs
+// are never treated as the device's ON/OFF (a breaker reports
+// prepayment_switch on DP 11 before its real switch on DP 16).
+const EXACT_SWITCH = /^(switch|switch_\d+|power|power_switch|relay|relay_\d+|onoff|on_off|main_switch)$/;
+const DEPRIORITISED = /prepay|prepayment|credit|balance|energy|child_lock|leak|test|alarm|fault|online/;
+
+function switchScore(point: JsonRecord): number {
+  const code = text(point["code"]).toLowerCase();
+  if (EXACT_SWITCH.test(code)) return 0;
+  if (DEPRIORITISED.test(code)) return 80;
+  if (/switch|power|relay|onoff|on_off/.test(code)) return 20;
+  return 40;
+}
+
+export function switchDp(row: JsonRecord | null): string | null {
+  const bools = pointsOf(row).filter(
+    (point) => text(point["type"]).toLowerCase().includes("bool") && text(point["dp"]),
   );
+  let best: JsonRecord | null = null;
+  let bestScore = Infinity;
+  for (const point of bools) {
+    const score = switchScore(point);
+    if (score < bestScore) {
+      best = point;
+      bestScore = score;
+    }
+  }
+  if (best && bestScore < 40) return text(best["dp"]);
+  // An unnamed boolean DP 1 is the conventional main switch; never a deprioritised one.
+  const first = bools.find((point) => text(point["dp"]) === "1" && switchScore(point) !== 80);
   return first ? "1" : null;
 }
 

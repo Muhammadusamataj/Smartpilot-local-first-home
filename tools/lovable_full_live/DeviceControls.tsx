@@ -167,7 +167,12 @@ export function liveReadings(points: LiveDpPoint[] | undefined): string[] {
   for (const code of ["cur_voltage", "cur_current", "cur_power"]) {
     const point = byCode.get(code);
     if (point && point.value !== undefined && point.value !== null && point.value !== "") {
-      out.push(formatPointValue(point));
+      // Some catalogues report current in mA (scale 0): show amps like the rest.
+      if (point.unit === "mA" && typeof point.value === "number" && !point.scale) {
+        out.push(`${(point.value / 1000).toFixed(2)} A`);
+      } else {
+        out.push(formatPointValue(point));
+      }
     }
   }
   if (out.length === 0) {
