@@ -407,8 +407,10 @@ export function AcSetupDialog({
     const ip = form.ip.trim();
     const deviceId = form.device_id.trim();
     const localKey = form.local_key.trim();
-    if (!ip || !deviceId || !localKey) {
-      setError("LAN IP, Wi-Fi module Device ID and local key are all required.");
+    if (!ip || !deviceId) {
+      // The key may stay empty: Haier cloud renew fetches it once the
+      // Device ID is saved.
+      setError("LAN IP and Wi-Fi module Device ID are required.");
       return;
     }
     setBusy(true);
@@ -517,7 +519,7 @@ export function AcSetupDialog({
                 autoComplete="off"
                 value={form.local_key}
                 onChange={(e) => setField("local_key")(e.target.value)}
-                placeholder="Paste from your local key sensor"
+                placeholder="Leave empty to fetch with Haier cloud renew"
               />
             </div>
             <div>

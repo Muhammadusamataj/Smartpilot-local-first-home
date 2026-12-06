@@ -285,3 +285,14 @@ def test_ac_electrical_report_is_remembered_only_while_on_and_recent():
     assert "power_w" not in off  # an AC that is off never shows a carried load
     other = hc._with_power({"device_id": "pro-ac"}, {"power_on": True}, now=2010.0)
     assert "power_w" not in other  # never borrowed from another AC
+
+
+def test_slot_can_be_saved_without_a_key_for_cloud_renew_but_is_not_configured(tmp_path, monkeypatch):
+    monkeypatch.setattr(h, "LOCAL_FILE", tmp_path/"haier.enc")
+    monkeypatch.setattr(h, "KEY_FILE", tmp_path/"haier.key")
+    pending = h._validate_device("192.168.10.90", DID, "", 0)
+    assert pending["local_key"] == "" and pending["device_id"] == DID
+    summary = h._summary("pro", {**pending, "mode": "manual"})
+    assert summary["configured"] is False  # nothing reads or writes the AC yet
+    with pytest.raises(ValueError, match="32 hex"):
+        h._validate_device("192.168.10.90", DID, "not-a-key", 0)
