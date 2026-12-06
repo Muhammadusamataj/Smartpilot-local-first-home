@@ -2138,3 +2138,16 @@ All owner-approved; published to `MYlocal-devices-tuya` main (last `601b9f0`) an
   load, both rerun individually: passed.
 - Release: tag `v1.43` on `d0c69ca`, GitHub release (stable) with APK
   (SHA-256 `c9ee2359…30d23b1`), checksum, changelog and test record. HA add-on 4.16 running.
+
+## 2026-12-06 (evening) — v1.45 released, add-on 4.18, integration 1.0.5
+
+- Breaker V/A/W carried 10 min with age (breakers report every ~6-7 min); HA history then showed 0
+  unknown in 20 min. Integration 1.0.5 installed via HA terminal.
+- Phone client mode routes per request (home LAN direct, away via hub); verified route=home.
+- Energy: whole house = First + Ground Floor breakers (owner's wiring); Overview tile from the
+  ledger (old sampler counted a meter plug ~10x). Add-on: today 27.15 kWh on both views.
+- AC: 7d01 electrical report decoded in the hrdp path; running AC asked (read-only 4D FE, ≤ every
+  30 s); add-on polls showed W/A/Hz every time (Pro 1100 W, FF 1650 W). Outdoor temp shown.
+  AC on/off one tap by owner choice. Safety rules (compressor 3 min etc.) kept by owner choice.
+- Tests: 822 non-UI + 416 UI passed. Release `v1.45` on `8c6681b` (stable; APK SHA-256
+  `a7135c8a…af52916a`). HA repo `MYlocal-devices-tuya` main `18ffa0a`.
