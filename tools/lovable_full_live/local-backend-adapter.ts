@@ -529,6 +529,8 @@ export class LocalBackendAdapter implements DeviceAdapter {
    * blink out between reads; older than this, nothing is shown.
    */
   private _lastPhase = new Map<string, { value: unknown; at: number }>();
+  /** Energy-counter history per breaker, for a near-live average load. */
+  private _counter = new Map<string, Array<{ t: number; kwh: number }>>();
   /** Main switch DP found by the last verified read of each device. */
   private _switchDp = new Map<string, string>();
 
@@ -559,6 +561,7 @@ export class LocalBackendAdapter implements DeviceAdapter {
           device.power = reportedOnOff(onOff, status["read_at"] ?? row["last_ok"]);
         }
       }
+      this._recordCounter(id, values);
       const measured = values.find((item) => text(item["dp"]) === "6");
       if (measured && typeof measured["value"] === "string" && measured["value"]) {
         this._lastPhase.set(id, { value: measured["value"], at: Date.now() });
@@ -689,6 +692,38 @@ export class LocalBackendAdapter implements DeviceAdapter {
     const live: HaierLiveStatus = { ...(this._haierStatus[deviceId] ?? {}), power };
     if (typeof status["target_c"] === "number") live.targetTemp = status["target_c"];
     this._haierStatus = { ...this._haierStatus, [deviceId]: live };
+  }
+
+  private _recordCounter(id: string, values: JsonRecord[]): void {
+    const dp = (n: string) => values.find((item) => text(item["dp"]) === n);
+    const raw = dp("1")?.["value"];
+    if (typeof raw !== "number" || !(dp("13") || dp("14") || dp("15"))) return;
+    const kwh = raw / 100;
+    const now = Date.now();
+    const list = this._counter.get(id) ?? [];
+    if (list.length && kwh < list[list.length - 1].kwh) list.length = 0; // counter reset
+    if (!list.length || list[list.length - 1].kwh !== kwh || now - list[list.length - 1].t >= 60_000) {
+      list.push({ t: now, kwh });
+    }
+    while (list.length && now - list[0].t > 600_000) list.shift();
+    this._counter.set(id, list);
+  }
+
+  /**
+   * Average load (W) from the breaker's own energy counter over 2.5-10 min:
+   * it changes every minute or so, unlike the V/A/W report (every ~6-7 min).
+   */
+  avgPower(deviceId: string): { watts: number; windowMin: number } | null {
+    const list = this._counter.get(deviceId);
+    if (!list || list.length < 2) return null;
+    const last = list[list.length - 1];
+    for (const sample of list) {
+      const span = last.t - sample.t;
+      if (span >= 150_000 && span <= 600_000) {
+        return { watts: ((last.kwh - sample.kwh) * 3_600_000_000) / span, windowMin: Math.round(span / 60_000) };
+      }
+    }
+    return null;
   }
 
   /** Age (ms) of the V/A/W report shown for a breaker, or null if none. */

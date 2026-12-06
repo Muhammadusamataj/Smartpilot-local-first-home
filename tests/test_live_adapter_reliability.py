@@ -235,3 +235,10 @@ def test_main_switch_is_never_a_prepayment_or_reset_dp(tmp_path):
                          cwd=tmp_path, capture_output=True, text=True, timeout=120)
     output = (run.stdout + run.stderr).strip()
     assert run.returncode == 0 and output.endswith("PASS"), output
+
+
+def test_adapter_average_power_comes_from_the_counter_only():
+    adapter = ADAPTER.read_text(encoding="utf-8")
+    assert "avgPower(deviceId: string)" in adapter and "this._recordCounter(id, values);" in adapter
+    assert "span >= 150_000 && span <= 600_000" in adapter
+    assert "kwh < list[list.length - 1].kwh) list.length = 0" in adapter  # reset restarts

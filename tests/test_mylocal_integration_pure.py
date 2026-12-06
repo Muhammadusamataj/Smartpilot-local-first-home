@@ -192,3 +192,14 @@ def test_setup_re_resolves_an_auto_detected_addon_address():
     assert "is_supervisor_internal_url(base_url)" in setup
     assert "await resolve_base_url(hass)" in setup
     assert "async_update_entry" in setup
+
+
+def test_average_power_from_the_breaker_counter():
+    samples = []
+    assert pure.avg_power(samples, 2784.00, now=0.0) is None            # need >= 150 s
+    assert pure.avg_power(samples, 2784.04, now=60.0) is None
+    watts, window = pure.avg_power(samples, 2784.12, now=180.0)          # 0.12 kWh in 180 s
+    assert window == 180.0 and watts == pytest.approx(2400.0)
+    assert pure.avg_power(samples, 10.0, now=240.0) is None             # counter reset: restart
+    assert pure.meter_kwh({"1": 278400, "13": 1}) == pytest.approx(2784.0)
+    assert pure.meter_kwh({"1": True}) is None
