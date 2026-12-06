@@ -204,7 +204,7 @@ def test_store_refreshes_on_resume_and_updates_cards_progressively():
 
 
 SWITCH_HARNESS = r"""
-import { switchDp } from "./local-backend-adapter";
+import { pickSwitch, switchDp } from "./local-backend-adapter";
 const check = (cond, msg) => { if (!cond) { console.log("FAIL " + msg); process.exit(1); } };
 const row = (points) => ({ points });
 const b = (dp, code) => ({ dp, code, type: "Boolean" });
@@ -217,6 +217,10 @@ check(switchDp(row([b("11", "prepayment_switch"), b("12", "clear_energy")])) ===
   "no real switch: no ON/OFF control at all");
 check(switchDp(row([b("1", "1")])) === "1", "unnamed DP 1 stays the main switch");
 check(switchDp(row([b("1", "prepayment_switch")])) === null, "never a deprioritised DP 1");
+// Bore Motor in the HA add-on: catalogue lists only child_lock; the live read has switch_1.
+check(pickSwitch([b("41", "child_lock"), { dp: "1", code: "switch_1", type: "boolean", value: false },
+  { dp: "41", code: "child_lock", type: "boolean", value: false }]) === "1",
+  "live read supplies the main switch the catalogue omitted");
 console.log("PASS");
 """
 

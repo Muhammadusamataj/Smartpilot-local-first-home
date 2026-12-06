@@ -294,7 +294,15 @@ function switchScore(point: JsonRecord): number {
 }
 
 export function switchDp(row: JsonRecord | null): string | null {
-  const bools = pointsOf(row).filter(
+  return pickSwitch(pointsOf(row));
+}
+
+/**
+ * The main ON/OFF DP among `points`: catalogue points and, when the catalogue
+ * lacks it (some cloud specs omit switch_1), the live read's own typed points.
+ */
+export function pickSwitch(points: JsonRecord[]): string | null {
+  const bools = points.filter(
     (point) => text(point["type"]).toLowerCase().includes("bool") && text(point["dp"]),
   );
   let best: JsonRecord | null = null;
@@ -518,6 +526,8 @@ export class LocalBackendAdapter implements DeviceAdapter {
    * blink out between reads; older than this, nothing is shown.
    */
   private _lastPhase = new Map<string, { value: unknown; at: number }>();
+  /** Main switch DP found by the last verified read of each device. */
+  private _switchDp = new Map<string, string>();
 
   /** One bounded, read-only status read. Returns fresh points or null. */
   private async _readLocal(job: LocalReadJob): Promise<LiveDpPoint[] | null> {
@@ -537,7 +547,8 @@ export class LocalBackendAdapter implements DeviceAdapter {
       const values = Array.isArray(status["values"])
         ? status["values"].map(record).filter((item): item is JsonRecord => item !== null)
         : [];
-      const dp = switchDp(row);
+      const dp = pickSwitch([...pointsOf(row), ...values]);
+      if (dp) this._switchDp.set(id, dp);
       if (dp) {
         const point = values.find((item) => text(item["dp"]) === dp);
         const onOff = point ? isOnish(point["value"]) : null;
@@ -957,7 +968,8 @@ export class LocalBackendAdapter implements DeviceAdapter {
   private async _sendSwitch(device: SwitchDevice, command: DeviceCommand): Promise<CommandResult> {
     if (command.type !== "power") return failure("unsupported_switch_command");
     const row = this._localRows.get(device.id);
-    const dp = switchDp(row ?? null);
+    // Same DP the last verified read showed as ON/OFF; catalogue as fallback.
+    const dp = this._switchDp.get(device.id) ?? switchDp(row ?? null);
     if (!row || !dp) return failure("unknown_control_dp");
     try {
       this._commandAt.set(device.id, Date.now());
