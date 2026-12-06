@@ -2129,3 +2129,12 @@ All owner-approved; published to `MYlocal-devices-tuya` main (last `601b9f0`) an
 - Tests: `pytest -m "not ui"` 814 passed. UI suite not rerun on these commits.
 - Open: v1.42 APK with 4.15 backend; Bore Motor control in the HA add-on needs a fresh cloud
   catalogue; owner advised to change the Direct-mode password that the old panel displayed.
+
+## 2026-12-06 — v1.43 released (owner request), HA add-on 4.16
+
+- 4.16 / v1.43: AC button applies the AC-confirmed state from the command reply at once (a quick
+  second tap previously re-sent ON instead of OFF). Awaiting the owner's on-device check.
+- Tests: `pytest -m "not ui"` 815 passed; `tests/test_ui.py` 414 passed + 2 setup errors under
+  load, both rerun individually: passed.
+- Release: tag `v1.43` on `d0c69ca`, GitHub release (stable) with APK
+  (SHA-256 `c9ee2359…30d23b1`), checksum, changelog and test record. HA add-on 4.16 running.
