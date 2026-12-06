@@ -17,6 +17,7 @@ import {
   useTwoTap,
 } from "@/components/sp/primitives";
 import {
+  adapter as liveAdapter,
   decodePhaseDp,
   formatPointValue,
   type LiveDpPoint,
@@ -191,6 +192,9 @@ function DeviceReadings({ device }: { device: Device }) {
   if (device.connection !== "online") return null;
   const items = liveReadings(points[device.id]);
   if (items.length === 0) return null;
+  // Breakers report V/A/W only every few minutes: say how old it is.
+  const ageMs = liveAdapter.phaseAgeMs(device.id);
+  const ageMin = ageMs === null ? 0 : Math.floor(ageMs / 60_000);
   return (
     <span className="mt-1 flex flex-wrap gap-1 text-[11px] tabular text-muted-foreground" aria-label="Live readings">
       {items.map((item) => (
@@ -198,6 +202,7 @@ function DeviceReadings({ device }: { device: Device }) {
           {item}
         </span>
       ))}
+      {ageMin >= 1 && <span className="px-0.5 py-0.5">· {ageMin} min ago</span>}
     </span>
   );
 }

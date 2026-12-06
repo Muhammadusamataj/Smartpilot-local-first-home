@@ -104,7 +104,8 @@ export function decodePhaseDp(value: unknown): DecodedPhase | null {
 }
 
 /** How long a measured phase_a stays shown when a read omits it. */
-export const PHASE_CARRY_MS = 2 * 60_000;
+// Energy breakers send their V/A/W report only every ~6-7 minutes.
+export const PHASE_CARRY_MS = 10 * 60_000;
 
 export const PHASE_READINGS = [
   { key: "voltage", label: "Voltage", unit: "V", digits: 1 },
@@ -686,6 +687,12 @@ export class LocalBackendAdapter implements DeviceAdapter {
     const live: HaierLiveStatus = { ...(this._haierStatus[deviceId] ?? {}), power };
     if (typeof status["target_c"] === "number") live.targetTemp = status["target_c"];
     this._haierStatus = { ...this._haierStatus, [deviceId]: live };
+  }
+
+  /** Age (ms) of the V/A/W report shown for a breaker, or null if none. */
+  phaseAgeMs(deviceId: string): number | null {
+    const last = this._lastPhase.get(deviceId);
+    return last ? Date.now() - last.at : null;
   }
 
   /** Current verified state of one device as the adapter holds it. */
