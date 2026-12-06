@@ -212,3 +212,12 @@ def test_no_refresh_when_not_an_energy_breaker_or_already_reported(monkeypatch, 
     device = BreakerDevice({"dps": dict(dps)}, refresh_reply={"dps": {"6": "x"}})
     result = install_breaker(monkeypatch, device)
     assert device.refreshed == [] and result["dps"] == dps
+
+
+def test_phase_refresh_waits_only_briefly(monkeypatch):
+    class Timed(BreakerDevice):
+        def set_socketTimeout(self, seconds):
+            self.timeout = seconds
+    device = Timed(copy.deepcopy(BREAKER_STATUS), refresh_reply={"dps": {"6": "CToAPQYADpQ="}})
+    install_breaker(monkeypatch, device)
+    assert device.timeout == device_values.PHASE_REFRESH_TIMEOUT <= 1.0
