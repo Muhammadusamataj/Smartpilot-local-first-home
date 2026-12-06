@@ -2151,3 +2151,10 @@ All owner-approved; published to `MYlocal-devices-tuya` main (last `601b9f0`) an
   AC on/off one tap by owner choice. Safety rules (compressor 3 min etc.) kept by owner choice.
 - Tests: 822 non-UI + 416 UI passed. Release `v1.45` on `8c6681b` (stable; APK SHA-256
   `a7135c8a…af52916a`). HA repo `MYlocal-devices-tuya` main `18ffa0a`.
+
+## 2026-12-06 — v1.46 released, add-on 4.19, integration 1.0.6
+
+- Near-live breaker load from the energy counter (2.5-10 min average) in the app and as HA
+  "Power (avg)" sensors; verified live in HA (FF 232 W, GF 695 W at a 155 s window).
+- Tests: 824 non-UI + 416 UI passed. Release `v1.46` on `e880055` (APK SHA-256
+  `75f74c9c…33dbd5c0`). HA repo main `bc6f03a`.
