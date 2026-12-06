@@ -495,6 +495,22 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
         setPoints((current) => ({ ...current, [deviceId]: one.points }));
         return;
       }
+      // An AC: show the state the AC itself confirmed in the command reply at
+      // once, then refresh everything in the background.
+      const echoed = liveAdapter.peek(deviceId);
+      if (echoed && echoed.kind === "air_conditioner" && mountedRef.current) {
+        setDevices((current) =>
+          current.map((item) => (item.id === deviceId ? ({ ...echoed } as Device) : item)),
+        );
+        const live = liveAdapter.haierStatus[deviceId];
+        if (live?.power?.known) {
+          const power = live.power.value;
+          setState((current) => ({
+            ...current,
+            ac: { ...current.ac, [deviceId]: { ...(current.ac[deviceId] ?? defaultAcState()), power } },
+          }));
+        }
+      }
       await afterSweep();
       await refreshDevices();
     },

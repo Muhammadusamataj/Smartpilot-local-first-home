@@ -218,3 +218,14 @@ def test_connect_to_hub_opens_the_form_before_saving_the_mode():
     block = settings.split('label="Family Hub mode"', 1)[1][:500]
     assert 'if (value === "client") {' in block and "return;" in block
     assert '(familyMode === "client" || clientDraft) && (' in settings
+
+
+def test_ac_button_shows_the_state_the_ac_confirmed_right_after_a_command():
+    adapter = read("local-backend-adapter.ts")
+    send = adapter.split("private async _sendHaier", 1)[1].split("\n  }\n", 1)[0]
+    assert "if (result.delivered) this._applyHaierEcho(device.id, reply);" in send
+    echo = adapter.split("private _applyHaierEcho", 1)[1][:900]
+    assert 'typeof status["power_on"] !== "boolean"' in echo  # only the AC's own verified echo
+    store = read("store.tsx")
+    rb = store.split("const readBack = useCallback(", 1)[1][:1600]
+    assert "liveAdapter.peek(deviceId)" in rb and 'echoed.kind === "air_conditioner"' in rb

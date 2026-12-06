@@ -670,6 +670,30 @@ export class LocalBackendAdapter implements DeviceAdapter {
     return { device: cloneDevice(device), points };
   }
 
+  /**
+   * A confirmed Haier command returns the AC's own status read back after the
+   * write. Show that verified state at once, so the button never keeps the old
+   * ON/OFF (a second tap would otherwise send the same command again).
+   */
+  private _applyHaierEcho(deviceId: string, reply: JsonRecord): void {
+    const status = record(reply["status"]);
+    if (!status || typeof status["power_on"] !== "boolean") return;
+    const now = new Date().toISOString();
+    const power = reportedOnOff(status["power_on"], now);
+    this._liveDevices = this._liveDevices.map((item) =>
+      item.id === deviceId ? ({ ...item, power, lastSeen: { known: true, value: now, at: now } } as Device) : item,
+    );
+    const live: HaierLiveStatus = { ...(this._haierStatus[deviceId] ?? {}), power };
+    if (typeof status["target_c"] === "number") live.targetTemp = status["target_c"];
+    this._haierStatus = { ...this._haierStatus, [deviceId]: live };
+  }
+
+  /** Current verified state of one device as the adapter holds it. */
+  peek(deviceId: string): Device | null {
+    const device = this._liveDevices.find((item) => item.id === deviceId);
+    return device ? cloneDevice(device) : null;
+  }
+
   async listDevices(): Promise<Device[]> {
     return this._liveDevices.map(cloneDevice);
   }
@@ -1022,7 +1046,9 @@ export class LocalBackendAdapter implements DeviceAdapter {
     try {
       this._commandAt.set(device.id, Date.now());
       const reply = await postJson(`${HAIER}/command`, { slot, command: name, value });
-      return delivered(reply);
+      const result = delivered(reply);
+      if (result.delivered) this._applyHaierEcho(device.id, reply);
+      return result;
     } catch (error) {
       return failure((error as Error).message);
     }
