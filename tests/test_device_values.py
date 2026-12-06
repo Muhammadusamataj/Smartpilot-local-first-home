@@ -221,3 +221,10 @@ def test_phase_refresh_waits_only_briefly(monkeypatch):
     device = Timed(copy.deepcopy(BREAKER_STATUS), refresh_reply={"dps": {"6": "CToAPQYADpQ="}})
     install_breaker(monkeypatch, device)
     assert device.timeout == device_values.PHASE_REFRESH_TIMEOUT <= 1.0
+
+
+def test_command_confirmation_read_skips_the_phase_refresh(monkeypatch):
+    device = BreakerDevice(copy.deepcopy(BREAKER_STATUS), refresh_reply={"dps": {"6": "x"}})
+    monkeypatch.setattr(device_values.lan_scan, "_new_device", lambda *values: device)
+    result = device_values.read(device_values.connection([PLUG], SAVED, "plug"), refresh_phase=False)
+    assert result["status"] == "ok" and device.refreshed == []

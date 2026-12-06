@@ -117,7 +117,7 @@ def test_status_read_queues_briefly_instead_of_dropping(local_app, monkeypatch):
         "host_id": device_id, "gateway_id": None, "key": "synthetic",
         "node_id": "", "device22": False, "gateway": False, "dp_ids": [],
     })
-    monkeypatch.setattr(local.device_values, "read", lambda context: {
+    monkeypatch.setattr(local.device_values, "read", lambda context, **_: {
         "status": "ok", "dps": {"1": True}, "read_at": time.time(),
     })
 

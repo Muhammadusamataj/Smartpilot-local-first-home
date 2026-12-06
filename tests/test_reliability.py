@@ -100,7 +100,7 @@ def test_recovery_verifies_tcp_then_readback_without_scanning(local_app, monkeyp
     monkeypatch.setattr(local.lan_scan, "sweep", lambda *a, **k: pytest.fail("no subnet sweep"))
     reads = []
 
-    def fake_read(context):
+    def fake_read(context, **_):
         reads.append(context["version"])
         if len(reads) == 1:
             return {"status": "key_or_protocol"}
@@ -172,7 +172,7 @@ def test_diagnostics_is_read_only_and_never_contains_secrets(local_app, monkeypa
         "match": True, "device22": False, "error": None,
         "session_key_installed": True,
     })
-    monkeypatch.setattr(local.device_values, "read", lambda context: {
+    monkeypatch.setattr(local.device_values, "read", lambda context, **_: {
         "status": "ok", "dps": {"1": False}, "read_at": time.time(),
     })
     before = Path(profiles).read_bytes()

@@ -5147,7 +5147,7 @@ def test_current_values_failed_retry_keeps_previous_values_and_their_old_timesta
     values_read(page).click()
     expect(values_read(page)).to_have_text("Read again")
     timestamp = page.locator("[data-values-read-at]").inner_text()
-    monkeypatch.setattr(running_app.device_values, "read", lambda context: {"status": "connection_failed"})
+    monkeypatch.setattr(running_app.device_values, "read", lambda context, **_: {"status": "connection_failed"})
     values_read(page).click()
     expect(page.locator("#valuesBody .values-notice")).to_contain_text("Could not open a local connection")
     assert "previous reading is still shown" in page.locator("#valuesBody .values-notice").inner_text()

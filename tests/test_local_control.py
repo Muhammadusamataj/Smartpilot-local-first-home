@@ -253,7 +253,7 @@ def test_command_requires_successful_readback(local_app, monkeypatch):
         "plug1": {"status": "ok", "ip": "192.168.1.50", "version": "3.4",
                   "checked_at": time.time()},
     })
-    monkeypatch.setattr(local.device_values, "read", lambda context: {
+    monkeypatch.setattr(local.device_values, "read", lambda context, **_: {
         "status": "ok", "dps": {"1": False}, "read_at": time.time(),
     })
     monkeypatch.setattr(local.lan_scan, "_new_device", lambda *args, **kwargs: _FakeDevice())
@@ -273,7 +273,7 @@ def test_command_reports_scanner_failure_as_uncertainty_not_server_error(local_a
                   "checked_at": time.time()},
     })
 
-    def unavailable(context):
+    def unavailable(context, **_):
         raise local.lan_scan.ScannerUnavailable()
 
     monkeypatch.setattr(local.device_values, "read", unavailable)
@@ -309,7 +309,7 @@ def test_failed_status_uses_an_error_http_code(local_app, monkeypatch):
         "plug1": {"status": "ok", "ip": "192.168.1.50", "version": "3.4",
                   "checked_at": time.time()},
     })
-    monkeypatch.setattr(local.device_values, "read", lambda context: {"status": "unreachable"})
+    monkeypatch.setattr(local.device_values, "read", lambda context, **_: {"status": "unreachable"})
 
     response = app.app.test_client().get("/api/local/status?id=plug1")
 
@@ -690,7 +690,7 @@ def test_energy_tick_records_meter_and_power_reads_and_serves_summary(local_app,
     monkeypatch.setattr(local, "_context", lambda device_id: {"id": device_id})
     calls = []
 
-    def fake_read(context):
+    def fake_read(context, **_):
         calls.append(context["id"])
         return {"status": "ok", "dps": reads[context["id"]].pop(0)}
 
