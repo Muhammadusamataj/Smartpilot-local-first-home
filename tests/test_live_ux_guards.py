@@ -229,3 +229,13 @@ def test_ac_button_shows_the_state_the_ac_confirmed_right_after_a_command():
     store = read("store.tsx")
     rb = store.split("const readBack = useCallback(", 1)[1][:1600]
     assert "liveAdapter.peek(deviceId)" in rb and 'echoed.kind === "air_conditioner"' in rb
+
+
+def test_ac_power_is_one_tap_by_owner_choice_and_still_configurable():
+    store = read("store.tsx")
+    assert "confirmAcPower: false," in store
+    assert 'const AC_ONE_TAP_KEY = "smartpilot:ac-one-tap.v1";' in store
+    assert "savedPrefs.confirmAcPower = false;" in store
+    # The Settings switch and the AC checks still honour the preference.
+    assert "setPrefs({ confirmAcPower: v })" in read("settings.tsx")
+    assert "state.prefs.confirmAcPower && !armed" in read("AcControl.tsx")

@@ -123,3 +123,22 @@ def test_discovery_returns_identity_only(monkeypatch):
 
     broadcast_rows = adapter.discover()
     assert [row["device_id"] for row in broadcast_rows] == ["A1B2C3D4E5F6"]
+
+
+def test_electrical_report_in_the_burst_adds_measured_power(monkeypatch):
+    monkeypatch.setattr(adapter, "_hrdp", lambda: hrdp)
+    extended = b"EXT"
+    monkeypatch.setattr(hrdp, "read_status", lambda *a, **kw: [extended, _blob()])
+    monkeypatch.setattr(hrdp, "parse_extended_status",
+                        lambda blob, uplus_id=None: {"power_w": 990, "compressor_current_a": 4.5,
+                                                     "compressor_frequency_hz": 42} if blob == extended else {})
+    status = adapter.read_status(ENTRY)
+    assert status["power_w"] == 990 and status["current_a"] == 4.5 and status["frequency_hz"] == 42
+    assert status["power_on"] is True  # the status itself still comes from the full report
+
+
+def test_no_electrical_report_means_no_power_value(monkeypatch):
+    monkeypatch.setattr(adapter, "_hrdp", lambda: hrdp)
+    monkeypatch.setattr(hrdp, "read_status", lambda *a, **kw: [_blob()])
+    monkeypatch.setattr(hrdp, "parse_extended_status", lambda blob, uplus_id=None: {})
+    assert "power_w" not in adapter.read_status(ENTRY)

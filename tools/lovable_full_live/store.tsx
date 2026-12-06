@@ -112,7 +112,8 @@ export function initialState(): AppState {
       overridePauseMin: 60,
       preferLocal: true,
       cloudFallback: false,
-      confirmAcPower: true,
+      // Owner's choice (2026-12-06): AC on/off on one tap; can be re-enabled in Settings.
+      confirmAcPower: false,
       compactCards: false,
     },
     ac: Object.fromEntries(AC_DEVICES.map((d) => [d.id, defaultAcState()])),
@@ -299,10 +300,18 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
       if (raw) {
         const saved = JSON.parse(raw) as Partial<AppState>;
         const base = initialState();
+        // One-time: the owner asked to drop the AC double confirmation, so an
+        // older saved "on" is reset once. A later choice in Settings is kept.
+        const AC_ONE_TAP_KEY = "smartpilot:ac-one-tap.v1";
+        const savedPrefs = { ...saved.prefs };
+        if (!localStorage.getItem(AC_ONE_TAP_KEY)) {
+          savedPrefs.confirmAcPower = false;
+          localStorage.setItem(AC_ONE_TAP_KEY, "1");
+        }
         setState({
           ...base,
           ...saved,
-          prefs: { ...base.prefs, ...saved.prefs },
+          prefs: { ...base.prefs, ...savedPrefs },
           policies: { ...base.policies, ...saved.policies },
           ac: { ...base.ac, ...saved.ac },
         });
@@ -424,6 +433,7 @@ export function SmartPilotProvider({ children }: { children: ReactNode }) {
               ...(live.sleep !== undefined ? { nightSleep: live.sleep } : {}),
               // Measured electrical report (or nothing): never kept from an older sweep.
               electric: live.electric,
+              outdoorC: live.outdoorC,
               ...(mode ? { controlMode: mode } : {}),
               overridePausedUntil:
                 pause > Date.now() / 1000 ? new Date(pause * 1000).toISOString() : null,

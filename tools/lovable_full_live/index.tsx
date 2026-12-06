@@ -442,7 +442,7 @@ function Overview() {
               </p>
             ) : usage && (usage.devices?.length ?? 0) > 0 ? (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                <Reading label="Total today" value={kwhLabel(usage.total_kwh)} />
+                <Reading label="Whole house today" value={kwhLabel(usage.total_kwh)} />
                 {usage.devices?.map((device) => (
                   <Reading
                     key={device.id}

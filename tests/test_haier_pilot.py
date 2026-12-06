@@ -278,7 +278,7 @@ def test_ac_electrical_report_is_remembered_only_while_on_and_recent():
     assert first["power_at"] == 1000.0
     later = hc._with_power(entry, {"power_on": True}, now=1200.0)
     assert later["power_w"] == 990 and later["current_a"] == 4.5 and later["power_at"] == 1000.0
-    too_old = hc._with_power(entry, {"power_on": True}, now=1301.0)
+    too_old = hc._with_power(entry, {"power_on": True}, now=1601.0)
     assert "power_w" not in too_old and "power_at" not in too_old
     hc._with_power(entry, {"power_on": True, "power_w": 1200}, now=2000.0)
     off = hc._with_power(entry, {"power_on": False}, now=2010.0)
@@ -296,3 +296,26 @@ def test_slot_can_be_saved_without_a_key_for_cloud_renew_but_is_not_configured(t
     assert summary["configured"] is False  # nothing reads or writes the AC yet
     with pytest.raises(ValueError, match="32 hex"):
         h._validate_device("192.168.10.90", DID, "not-a-key", 0)
+
+
+def test_running_ac_is_asked_for_its_electrical_report_at_most_every_30s(monkeypatch):
+    import haier_control as hc
+    hc._power_seen.clear(); hc._electric_asked.clear()
+    entry = {"device_id": "ff-ac", "ip": "10.0.0.5"}
+    calls = []
+    monkeypatch.setattr(hc, "_read_device_raw", lambda e: {"power_on": True})
+    monkeypatch.setattr(hc, "_electric_query", lambda e: calls.append(1) or {"power_w": 1210, "current_a": 5.5})
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(hc.time, "time", lambda: clock["t"])
+    first = hc._read_device(entry)
+    assert first["power_w"] == 1210 and len(calls) == 1
+    clock["t"] += 10
+    second = hc._read_device(entry)          # within 30 s: not asked again, carried instead
+    assert len(calls) == 1 and second["power_w"] == 1210 and second["power_at"] == 1000.0
+    clock["t"] += 25
+    hc._read_device(entry)
+    assert len(calls) == 2
+    monkeypatch.setattr(hc, "_read_device_raw", lambda e: {"power_on": False})
+    clock["t"] += 60
+    off = hc._read_device(entry)              # an AC that is off is never asked
+    assert len(calls) == 2 and "power_w" not in off

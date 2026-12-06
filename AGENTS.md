@@ -34,6 +34,8 @@ Deliver a premium, original UI/UX redesign of the existing Smart Pilot local-con
   "Two-tap confirm", `useTwoTap`, localStorage `smartpilot.twoTap.v1`). Defaults: on for water heaters and
   motors/pumps, off for the rest. `data-critical="true"` marks exactly the switches that need the second tap.
   Do not remove the setting or change the defaults without the owner's approval.
+  AC power is one tap by default (owner decision 2026-12-06); Settings → "Confirm AC power" can turn
+  the AC double confirmation back on. Compressor protection and Auto pause still apply.
 - Keep mirrored files byte-identical where tests require it (`templates/local_control.html`, selected `static/js/**` and `static/css/**` files). Run mirror/source-sync tests after touching any locked file.
 - Keep all features reachable. No dead controls, no hidden-forever sections, no API changes.
 

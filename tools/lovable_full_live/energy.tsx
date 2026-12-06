@@ -38,6 +38,7 @@ interface EnergyRow {
   id: string;
   name: string;
   method: "meter" | "power";
+  main: boolean;
   hour: number;
   today: number;
   week: number;
@@ -51,6 +52,8 @@ interface EnergyData {
   days: { label: string; kwh: number }[];
   weekStart: string;
   month: string;
+  since: string;
+  mains: string[];
 }
 
 function num(value: unknown): number {
@@ -74,6 +77,7 @@ function parseEnergy(raw: unknown): EnergyData {
       id,
       name: str(r["name"]) || id,
       method: r["method"] === "meter" ? "meter" : "power",
+      main: r["main"] === true,
       hour: num(r["hour_kwh"]),
       today: num(r["today_kwh"]),
       week: num(r["week_kwh"]),
@@ -97,6 +101,8 @@ function parseEnergy(raw: unknown): EnergyData {
     days: series(data["days"], "day"),
     weekStart: str(data["week_start"]),
     month: str(data["month"]),
+    since: str(data["since"]),
+    mains: Array.isArray(data["mains"]) ? data["mains"].map(str) : [],
   };
 }
 
@@ -158,7 +164,11 @@ function EnergyPage() {
     <div className="space-y-6">
       <PageHeader
         title="Energy"
-        sub="Units (kWh) used, from measured local readings only."
+        sub={
+          energy?.mains.length
+            ? `Whole house = ${energy.mains.join(" + ")}. Other devices are inside these and shown on their own.`
+            : "Units (kWh) used, from measured local readings only."
+        }
         eyebrow={<LiveBadge />}
         actions={
           <Button variant="glass" size="touch" onClick={() => void load()}>
@@ -176,6 +186,11 @@ function EnergyPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {energy?.since && (
+          <p className="col-span-full text-xs text-muted-foreground">
+            Counting since {energy.since}: week and month include only days since then.
+          </p>
+        )}
         <Panel pad="sm"><Stat label="This hour" value={`${units(energy?.totals.hour ?? 0)} kWh`} hint="Units" /></Panel>
         <Panel pad="sm"><Stat label="Today" value={`${units(energy?.totals.today ?? 0)} kWh`} hint="Units" /></Panel>
         <Panel pad="sm"><Stat label="This week" value={`${units(energy?.totals.week ?? 0)} kWh`} hint={energy?.weekStart ? `Since ${energy.weekStart}` : "Mon–Sun"} /></Panel>
@@ -213,7 +228,9 @@ function EnergyPage() {
                     <th scope="row" className="py-2.5 pr-2 text-left font-medium">
                       <span className="block break-words">{row.name}</span>
                       <span className="text-[11px] font-normal text-muted-foreground">
-                        {row.method === "meter" ? "Device meter" : "Measured power"}
+                        {row.main
+                          ? "Main breaker · device meter"
+                          : `${row.method === "meter" ? "Device meter" : "Measured power"} · inside a floor breaker`}
                       </span>
                     </th>
                     <td className="py-2.5 pr-2 text-right">{units(row.hour)}</td>
@@ -238,13 +255,13 @@ function EnergyPage() {
       {energy && energy.hours.length > 0 && (
         <Panel>
           <PanelTitle icon={BarChart3}>Last 24 hours</PanelTitle>
-          <Bars items={energy.hours} caption="Units per hour, all devices" every={6} />
+          <Bars items={energy.hours} caption="Units per hour, whole house" every={6} />
         </Panel>
       )}
       {energy && energy.days.length > 0 && (
         <Panel>
           <PanelTitle icon={BarChart3}>Last 30 days</PanelTitle>
-          <Bars items={energy.days} caption="Units per day, all devices" every={7} />
+          <Bars items={energy.days} caption="Units per day, whole house" every={7} />
         </Panel>
       )}
     </div>

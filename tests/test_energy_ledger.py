@@ -81,8 +81,8 @@ def test_readers_and_helpers_only_accept_documented_profiles():
 
 def test_a_long_gap_is_shared_over_the_hours_and_days_it_covers():
     # Phone slept from 22:30 to 01:30: 3.0 kWh used across midnight.
-    ledger.record("ff", "FF", now=ts(2026, 12, 6, 22, 30), meter=100.0)
-    ledger.record("ff", "FF", now=ts(2026, 12, 7, 1, 30), meter=103.0)
+    ledger.record("ff", "First Floor Breaker", now=ts(2026, 12, 6, 22, 30), meter=100.0)
+    ledger.record("ff", "First Floor Breaker", now=ts(2026, 12, 7, 1, 30), meter=103.0)
     s = ledger.summary(ts(2026, 12, 7, 1, 31))
     by_hour = {h["hour"]: h["kwh"] for h in s["hours"]}
     assert by_hour["2026-12-06T22"] == pytest.approx(0.5)
@@ -108,3 +108,23 @@ def test_total_is_the_device_meter_or_a_never_pruned_local_count():
     ledger.record("g", "Geyser", now=ts(2028, 1, 1, 0), watts=0)
     rows = {r["id"]: r for r in ledger.summary(ts(2028, 1, 1, 0, 1))["devices"]}
     assert rows["g"]["total_kwh"] == pytest.approx(0.03)
+
+
+def test_house_total_counts_only_the_main_breakers_not_the_loads_behind_them():
+    t0, t1 = ts(2026, 12, 7, 10), ts(2026, 12, 7, 10, 1)
+    ledger.record("ff", "First Floor Breaker", now=t0, meter=100.0)
+    ledger.record("ff", "First Floor Breaker", now=t1, meter=100.5)
+    ledger.record("gf", "Ground Floor", now=t0, meter=50.0)
+    ledger.record("gf", "Ground Floor", now=t1, meter=50.2)
+    ledger.record("wt", "Water Tank", now=t0, meter=10.0)
+    ledger.record("wt", "Water Tank", now=t1, meter=10.1)
+    ledger.record("g", "Geyser", now=t0, watts=1800)
+    ledger.record("g", "Geyser", now=t1, watts=1800)
+    s = ledger.summary(ts(2026, 12, 7, 10, 2))
+    assert sorted(s["mains"]) == ["First Floor Breaker", "Ground Floor"]
+    assert s["totals"]["today_kwh"] == pytest.approx(0.7)     # 0.5 + 0.2, no double count
+    rows = {r["id"]: r for r in s["devices"]}
+    assert rows["g"]["main"] is False and rows["g"]["today_kwh"] == pytest.approx(0.03)
+    assert rows["wt"]["main"] is False
+    assert s["since"] == "2026-12-07"
+    assert sum(d["kwh"] for d in s["days"]) == pytest.approx(0.7)

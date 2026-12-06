@@ -1568,17 +1568,20 @@ function AcQuickPower({ device }: { device: AcDevice }) {
  */
 function AcElectric({ device }: { device: AcDevice }) {
   const { state } = useSmartPilot();
-  const electric = (state.ac[device.id] as AcPreviewState & {
+  const live = state.ac[device.id] as AcPreviewState & {
     electric?: { powerW: number; currentA?: number; at: string };
-  })?.electric;
-  if (!electric || device.connection !== "online") return null;
+    outdoorC?: number;
+  };
+  const electric = live?.electric;
+  const outdoor = live?.outdoorC;
+  if (device.connection !== "online" || (!electric && typeof outdoor !== "number")) return null;
+  const chip = "rounded-md border border-glass-border bg-muted/40 px-1.5 py-0.5";
   return (
-    <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px] tabular text-muted-foreground" aria-label="AC electrical reading">
-      <span className="rounded-md border border-glass-border bg-muted/40 px-1.5 py-0.5">{electric.powerW} W</span>
-      {typeof electric.currentA === "number" && (
-        <span className="rounded-md border border-glass-border bg-muted/40 px-1.5 py-0.5">{electric.currentA} A</span>
-      )}
-      <ReadingAge value={{ known: true, value: electric.at, at: electric.at }} />
+    <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px] tabular text-muted-foreground" aria-label="AC readings">
+      {typeof outdoor === "number" && <span className={chip}>Outdoor {outdoor}°C</span>}
+      {electric && <span className={chip}>{electric.powerW} W</span>}
+      {electric && typeof electric.currentA === "number" && <span className={chip}>{electric.currentA} A</span>}
+      {electric && <ReadingAge value={{ known: true, value: electric.at, at: electric.at }} />}
     </span>
   );
 }

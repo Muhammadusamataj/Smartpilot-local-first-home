@@ -165,6 +165,8 @@ export interface HaierLiveStatus {
   sleep?: boolean;
   /** Last measured electrical report from the AC itself, with its own time. */
   electric?: { powerW: number; currentA?: number; at: string };
+  /** Outdoor temperature from the AC's own outdoor sensor. */
+  outdoorC?: number;
 }
 
 function record(value: unknown): JsonRecord | null {
@@ -927,6 +929,7 @@ export class LocalBackendAdapter implements DeviceAdapter {
         }
         if (typeof statusData["sleep"] === "boolean") live.sleep = statusData["sleep"];
         if (typeof statusData["eco_level"] === "number") live.eco = statusData["eco_level"] === 5;
+        if (typeof statusData["outdoor_c"] === "number") live.outdoorC = statusData["outdoor_c"];
         const watts = statusData["power_w"];
         const powerAt = iso(statusData["power_at"]);
         if (typeof watts === "number" && Number.isFinite(watts) && powerAt) {
