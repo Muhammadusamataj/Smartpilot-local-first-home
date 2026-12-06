@@ -155,3 +155,30 @@ def test_tailscale_address_of_the_ha_addon_is_accepted_but_not_other_cgnat_neigh
 def test_energy_is_forwarded_to_the_hub(isolated):
     fh.configure("client", HUB, USER, PASSWORD)
     assert fh.should_proxy("GET", "/api/local/energy")
+
+
+def test_client_routes_per_request_home_direct_away_via_hub(isolated, monkeypatch):
+    fh.configure("client", HUB, USER, PASSWORD)
+    home = {"value": True}
+    fh.set_home_probe(lambda: home["value"])
+    monkeypatch.setattr(fh, "HOME_CACHE_SECONDS", 0)
+    # At home: device reads and commands go straight to the LAN (fastest).
+    assert not fh.should_proxy("GET", "/api/local/status?id=a")
+    assert not fh.should_proxy("POST", "/api/local/command")
+    # The 24/7 energy ledger is still asked of the hub first.
+    assert fh.should_proxy("GET", "/api/local/energy")
+    # Away (no restart, no setting change): everything allowed goes via the hub.
+    home["value"] = False
+    assert fh.should_proxy("GET", "/api/local/status?id=a")
+    assert fh.should_proxy("POST", "/api/haier/command")
+    # Never anything outside the allowlist.
+    assert not fh.should_proxy("GET", "/api/local/backup")
+    fh.set_home_probe(None)
+
+
+def test_a_failing_home_probe_counts_as_away(isolated, monkeypatch):
+    fh.configure("client", HUB, USER, PASSWORD)
+    monkeypatch.setattr(fh, "HOME_CACHE_SECONDS", 0)
+    fh.set_home_probe(lambda: 1 / 0)
+    assert fh.at_home() is False
+    fh.set_home_probe(None)

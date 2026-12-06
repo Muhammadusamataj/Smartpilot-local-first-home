@@ -1516,6 +1516,13 @@ function SettingsPage() {
                     </Badge>
                   </PanelRow>
                   <PanelRow label="Hub address">{str(family?.["hub_url"]) || "—"}</PanelRow>
+                  {familyMode === "client" && (
+                    <PanelRow label="Route now">
+                      {str(family?.["route"]) === "home"
+                        ? "Home Wi-Fi · devices directly"
+                        : "Away · via hub"}
+                    </PanelRow>
+                  )}
                 </div>
                 {str(family?.["last_error"]) && (
                   <p role="alert" className="text-xs text-status-offline">
